@@ -3718,118 +3718,137 @@ async function loadWithdrawalHistory(){
   
 
 // ADMIN WITHDRAWAL MANAGEMENT
+
 async function loadAdminWithdrawals(){
 
   const list = document.getElementById("adminWithdrawalList");
 
-  if(!currentProfile || currentProfile.role !== "admin") return;
+  if(!currentProfile || currentProfile.role !== "admin" || !list) return;
 
   list.textContent = "Loading requests...";
 
-  const {data,error} = await db
-    .from("withdrawals")
-    .select("*")
-    .in("status",["pending","processing"])
-    .order("created_at",{ascending:true});
+  try{
 
-  if(error){
-    list.textContent = "Error: " + error.message;
-    return;
-  }
-
-  list.replaceChildren();
-
-  if(!data || !data.length){
-    list.textContent = "No pending withdrawal requests.";
-    return;
-  }
-
-  for(const item of data){
-
-    const member = await db
-      .from("profiles")
-      .select("full_name,phone")
-      .eq("id",item.user_id)
-      .maybeSingle();
-
-    const card = document.createElement("div");
-    card.className = "withdraw-record";
-
-    const details = [
-      "Member: " + (member.data?.full_name || "Unknown"),
-      "Phone: " + (member.data?.phone || "Not available"),
-      "Amount: Rs. " + Number(item.amount).toLocaleString("en-PK"),
-      "Method: " + item.payment_method,
-      "Account Title: " + item.account_title,
-      "Account Number: " + item.account_number,
-      "Status: " + item.status.toUpperCase(),
-      "Date: " + new Date(item.created_at).toLocaleString()
-    ];
-
-    details.forEach(value=>{
-      const p = document.createElement("p");
-      p.textContent = value;
-      card.appendChild(p);
+    const result = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f8bd00270ee9ab46",
+      queries: [
+        Appwrite.Query.equal("status", ["pending", "processing"]),
+        Appwrite.Query.orderAsc("created_at"),
+        Appwrite.Query.limit(100)
+      ]
     });
 
-    async function updateWithdrawal(status){
+    const data = result.rows || [];
 
-      if(!confirm("Change withdrawal status to " + status + "?")) return;
+    list.replaceChildren();
 
-      const note = status === "paid"
-        ? "Payment sent by admin"
-        : status === "rejected"
-        ? "Withdrawal rejected"
-        : "Withdrawal is being processed";
+    if(!data.length){
+      list.textContent = "No pending withdrawal requests.";
+      return;
+    }
 
-      const {error:updateError} = await db
-        .from("withdrawals")
-        .update({
-          status:status,
-          admin_note:note
-        })
-        .eq("id",item.id)
-        .eq("status",item.status);
+    for(const item of data){
 
-      if(updateError){
-        alert("Error: " + updateError.message);
-        return;
+      let memberName = "Unknown";
+      let memberPhone = "Not available";
+
+      try{
+        const member = await window.azdarDB.getRow({
+          databaseId: window.AZDAR_DATABASE_ID,
+          tableId: "6b14f2400001a97259d7",
+          rowId: item.user_id
+        });
+
+        memberName = member.full_name || "Unknown";
+        memberPhone = member.phone || "Not available";
+
+      }catch(memberError){
+        console.error("Member details error:", memberError);
       }
 
-      alert("Withdrawal updated: " + status);
-      await loadAdminWithdrawals();
-      await loadAdminData();
+      const card = document.createElement("div");
+      card.className = "withdraw-record";
+
+      const details = [
+        "Member: " + memberName,
+        "Phone: " + memberPhone,
+        "Amount: Rs. " + Number(item.amount || 0).toLocaleString("en-PK"),
+        "Method: " + (item.payment_method || "Not available"),
+        "Account Title: " + (item.account_title || "Not available"),
+        "Account Number: " + (item.account_number || "Not available"),
+        "Status: " + String(item.status || "").toUpperCase(),
+        "Date: " + new Date(item.created_at).toLocaleString()
+      ];
+
+      details.forEach(value=>{
+        const p = document.createElement("p");
+        p.textContent = value;
+        card.appendChild(p);
+      });
+
+      async function updateWithdrawal(status){
+
+        if(!confirm("Change withdrawal status to " + status + "?")) return;
+
+        const note = status === "paid"
+          ? "Payment sent by admin"
+          : status === "rejected"
+          ? "Withdrawal rejected"
+          : "Withdrawal is being processed";
+
+        try{
+
+          await window.azdarDB.updateRow({
+            databaseId: window.AZDAR_DATABASE_ID,
+            tableId: "6b14f8bd00270ee9ab46",
+            rowId: item.$id,
+            data: {
+              status: status,
+              admin_note: note
+            }
+          });
+
+          alert("Withdrawal updated: " + status);
+          await loadAdminWithdrawals();
+          await loadAdminData();
+
+        }catch(error){
+          alert("Error: " + error.message);
+        }
+
+      }
+
+      const actions = document.createElement("div");
+
+      if(item.status === "pending"){
+        const processing = document.createElement("button");
+        processing.textContent = "Processing";
+        processing.onclick = ()=>updateWithdrawal("processing");
+        actions.appendChild(processing);
+      }
+
+      const paid = document.createElement("button");
+      paid.textContent = "Mark Paid";
+      paid.onclick = ()=>updateWithdrawal("paid");
+
+      const reject = document.createElement("button");
+      reject.textContent = "Reject";
+      reject.onclick = ()=>updateWithdrawal("rejected");
+
+      actions.append(paid, reject);
+      card.appendChild(actions);
+      list.appendChild(card);
 
     }
 
-    const actions = document.createElement("div");
-
-    if(item.status === "pending"){
-
-      const processing = document.createElement("button");
-      processing.textContent = "Processing";
-      processing.onclick = ()=>updateWithdrawal("processing");
-      actions.appendChild(processing);
-
-    }
-
-    const paid = document.createElement("button");
-    paid.textContent = "Mark Paid";
-    paid.onclick = ()=>updateWithdrawal("paid");
-
-    const reject = document.createElement("button");
-    reject.textContent = "Reject";
-    reject.onclick = ()=>updateWithdrawal("rejected");
-
-    actions.append(paid,reject);
-    card.appendChild(actions);
-    list.appendChild(card);
-
+  }catch(error){
+    console.error("Admin withdrawal error:", error);
+    list.textContent = "Error: " + error.message;
   }
 
-}
+ }
   
-
 // =================================
 // LOGOUT - APPWRITE
 // =================================
