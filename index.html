@@ -2608,83 +2608,126 @@ if (addMemberForm) {
 
   window.loadAddMemberPlans = loadAddMemberPlans;
 }
-  
-// =================================
-// AZDAR REFERRAL TEAM
+
+  // =================================
+// AZDAR reffer  - APPWRITE
 // =================================
 
 async function loadReferralTeam() {
   const list = document.getElementById("referralTeamList");
-
-  if (!currentUser) {
-    list.textContent = "Please login first.";
-    return;
-  }
+  if (!list || !currentUser || !currentProfile) return;
 
   list.textContent = "Loading team...";
 
-  const { data, error } = await db.rpc("get_my_referral_team");
+  try {
+    const result = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f2400001a97259d7",
+      queries: [
+        Appwrite.Query.equal(
+          "referred_by",
+          currentProfile.referral_code
+        ),
+        Appwrite.Query.limit(100)
+      ]
+    });
 
-  if (error) {
+    const members = result.rows || [];
+    let activeCount = 0;
+
+    const teamData = await Promise.all(
+      members.map(async (member) => {
+        let planName = "Not Activated";
+        let isActive = false;
+
+        try {
+          const membershipResult = await window.azdarDB.listRows({
+            databaseId: window.AZDAR_DATABASE_ID,
+            tableId: "6b14f760002a1176c8d2",
+            queries: [
+              Appwrite.Query.equal("user_id", member.$id),
+              Appwrite.Query.equal("status", "active"),
+              Appwrite.Query.limit(1)
+            ]
+          });
+
+          const membership = membershipResult.rows?.[0];
+
+          if (membership) {
+            const expiry = new Date(membership.expiry_date);
+
+            if (expiry > new Date()) {
+              isActive = true;
+
+              const plan = await window.azdarDB.getRow({
+                databaseId: window.AZDAR_DATABASE_ID,
+                tableId: "6b14f49600264e9a2a6d",
+                rowId: membership.plan_id
+              });
+
+              planName = plan.name || "Active Plan";
+            }
+          }
+        } catch (error) {
+          console.error("Referral member details:", error);
+        }
+
+        if (isActive) activeCount++;
+
+        return {
+          name: member.full_name || "Member",
+          plan: planName,
+          active: isActive,
+          joined: member.created_at
+        };
+      })
+    );
+
+    document.getElementById("teamTotal").textContent = members.length;
+    document.getElementById("teamActive").textContent = activeCount;
+    document.getElementById("teamInactive").textContent =
+      members.length - activeCount;
+
+    list.replaceChildren();
+
+    if (teamData.length === 0) {
+      list.textContent = "No direct referral members yet.";
+      return;
+    }
+
+    teamData.forEach(member => {
+      const card = document.createElement("div");
+
+      card.style.cssText =
+        "background:#07111f;border:1px solid #283651;" +
+        "border-radius:12px;padding:15px;margin:12px 0;";
+
+      const name = document.createElement("h3");
+      name.textContent = member.name;
+
+      const plan = document.createElement("p");
+      plan.textContent = "Plan: " + member.plan;
+
+      const status = document.createElement("p");
+      status.textContent = "Status: " +
+        (member.active ? "Active" : "Not Active");
+      status.style.color = member.active ? "#25d695" : "#ffb2c0";
+
+      const date = document.createElement("p");
+      date.textContent = "Joined: " +
+        (member.joined
+          ? new Date(member.joined).toLocaleDateString()
+          : "Unknown");
+
+      card.append(name, plan, status, date);
+      list.appendChild(card);
+    });
+
+  } catch (error) {
+    console.error("Referral team error:", error);
     list.textContent = "Team loading error: " + error.message;
-    return;
   }
-
-  const members = data || [];
-
-  const active = members.filter(
-    member => member.member_status === "active"
-  ).length;
-
-  document.getElementById("teamTotal").textContent =
-    members.length;
-
-  document.getElementById("teamActive").textContent =
-    active;
-
-  document.getElementById("teamInactive").textContent =
-    members.length - active;
-
-  list.replaceChildren();
-
-  if (members.length === 0) {
-    list.textContent = "No direct referral members yet.";
-    return;
-  }
-
-  members.forEach(member => {
-    const card = document.createElement("div");
-
-    card.style.cssText =
-      "background:#07111f;border:1px solid #283651;" +
-      "border-radius:12px;padding:15px;margin:12px 0;";
-
-    const name = document.createElement("h3");
-    name.textContent = member.member_name || "Member";
-
-    const plan = document.createElement("p");
-    plan.textContent = "Plan: " + (member.plan_name || "Not Activated");
-
-    const status = document.createElement("p");
-    status.textContent =
-      "Status: " +
-      (member.member_status === "active" ? "Active" : "Not Active");
-
-    status.style.color =
-      member.member_status === "active" ? "#25d695" : "#ffb2c0";
-
-    const date = document.createElement("p");
-    date.textContent = "Joined: " +
-      (member.joining_date
-        ? new Date(member.joining_date).toLocaleDateString()
-        : "Unknown");
-
-    card.append(name, plan, status, date);
-    list.appendChild(card);
-  });
 }
-  
-  
 
 // =================================
 // AZDAR DAILY VIDEO LOADER - APPWRITE
