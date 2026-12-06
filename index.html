@@ -3653,17 +3653,23 @@ async function loadAdminWithdrawals(){
 
 }
   
+
 // =================================
-// LOGOUT
+// LOGOUT - APPWRITE
 // =================================
 
 async function logout() {
 
-  const {error} = await db.auth.signOut();
+  try {
 
-  if(error) {
-    alert(error.message);
-    return;
+    await window.azdarAccount.deleteSession({
+      sessionId: "current"
+    });
+
+  } catch (error) {
+
+    console.error("Logout error:", error);
+
   }
 
   currentUser = null;
@@ -3676,6 +3682,7 @@ async function logout() {
 
   showAuth("login");
 }
+  
 
   // =================================
 // AZDAR MEMBER REVIEWS
