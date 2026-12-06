@@ -2330,6 +2330,7 @@ if (addMemberForm) {
       console.error("Plan loading error:", error);
       planSelect.innerHTML = '<option value="">Failed to load plans</option>';
       result.textContent = error.message;
+      alert(error.message);
     }
   }
 
