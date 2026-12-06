@@ -2190,8 +2190,9 @@ function clearMessage(id) {
   el.textContent = "";
 }
 
+ 
 // =================================
-// REGISTER
+// REGISTER - APPWRITE
 // =================================
 
 async function register() {
@@ -2202,12 +2203,12 @@ async function register() {
   const password = document.getElementById("regPassword").value;
   const referral = document.getElementById("regReferral").value.trim();
 
-  if(!name || !phone || !email || !password) {
-    return message("authMessage","Please fill all required fields.","error");
+  if (!name || !phone || !email || !password) {
+    return message("authMessage", "Please fill all required fields.", "error");
   }
 
-  if(password.length < 8) {
-    return message("authMessage","Password must be at least 8 characters.","error");
+  if (password.length < 8) {
+    return message("authMessage", "Password must be at least 8 characters.", "error");
   }
 
   const btn = document.querySelector("#registerForm button");
@@ -2216,37 +2217,57 @@ async function register() {
 
   try {
 
-    const {data,error} = await db.auth.signUp({
-      email,
-      password,
-      options:{
-        emailRedirectTo:window.location.href.split("?")[0],
-        data:{
-          full_name:name,
-          phone:phone,
-          referral_code:referral.toUpperCase()
-        }
-      }
+    // Create Appwrite account
+    const user = await window.azdarAccount.create({
+      userId: Appwrite.ID.unique(),
+      email: email,
+      password: password,
+      name: name
     });
 
-    if(error) throw error;
+    // Login after registration
+    await window.azdarAccount.createEmailPasswordSession({
+      email: email,
+      password: password
+    });
 
-    if(data.session) {
-      message("authMessage","Account created successfully! Opening dashboard...","success");
-      await loadDashboard(data.session.user);
-    } else {
-      message(
-        "authMessage",
-        "Registration successful! Please verify your email using the confirmation link before logging in.",
-        "success"
-      );
-    }
+    // Generate referral code
+    const referralCode = "AZD" + user.$id.slice(-6).toUpperCase();
 
-  } catch(error) {
-    message("authMessage",error.message,"error");
+    // Create profile row
+    await window.azdarDB.createRow({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f2400001a97259d7",
+      rowId: user.$id,
+      data: {
+        full_name: name,
+        phone: phone,
+        referral_code: referralCode,
+        referred_by: referral.toUpperCase() || "",
+        role: "member",
+        is_suspended: false,
+        created_at: new Date().toISOString()
+      },
+      permissions: [
+        Appwrite.Permission.read(Appwrite.Role.user(user.$id)),
+        Appwrite.Permission.update(Appwrite.Role.user(user.$id))
+      ]
+    });
+
+    message("authMessage", "Account created successfully! Opening dashboard...", "success");
+
+    await loadDashboard(await window.azdarAccount.get());
+
+  } catch (error) {
+
+    console.error("Registration error:", error);
+    message("authMessage", error.message || "Registration failed.", "error");
+
   } finally {
+
     btn.disabled = false;
     btn.textContent = "CREATE ACCOUNT";
+
   }
 }
 
