@@ -2851,44 +2851,45 @@ async function loadDailyVideo() {
   
 
 // =================================
-// MEMBER DATA
+// MEMBER DATA - APPWRITE
 // =================================
 
- 
 async function loadMemberData() {
 
-  const {data:wallet,error:walletError} = await db
-    .from("wallet_ledger")
-    .select("amount,entry_type")
-    .eq("user_id",currentUser.id);
+  try {
 
-  if(walletError) {
-    message("dashboardMessage",walletError.message,"error");
-  } else {
+    // LOAD WALLET LEDGER
+    const walletResult = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f92d0009c8456733",
+      queries: [
+        Appwrite.Query.equal("user_id", currentUser.id),
+        Appwrite.Query.limit(500)
+      ]
+    });
+
+    const wallet = walletResult.rows || [];
 
     const total = wallet.reduce(
-      (sum,item)=>sum + (
+      (sum, item) => sum + (
         item.entry_type === "withdrawal"
-        ? -Math.abs(Number(item.amount))
-        : Number(item.amount)
-      ),0
+          ? -Math.abs(Number(item.amount))
+          : Number(item.amount)
+      ),
+      0
     );
 
     const referral = wallet
-      .filter(item=>item.entry_type==="referral_reward")
-      .reduce((sum,item)=>sum + Number(item.amount),0);
+      .filter(item => item.entry_type === "referral_reward")
+      .reduce((sum, item) => sum + Number(item.amount), 0);
 
-    // LIFETIME TOTAL EARNING - FIXED
-    // Refund adjustments are NOT counted as new earnings
-    
     const lifetimeEarning = wallet
       .filter(item =>
-        ["ad_earning","ad_reward","referral_reward"]
-          .includes(item.entry_type) &&
+        ["ad_earning", "ad_reward", "referral_reward"].includes(item.entry_type) &&
         Number(item.amount) > 0
       )
-      .reduce((sum,item)=>sum + Number(item.amount),0);
-    
+      .reduce((sum, item) => sum + Number(item.amount), 0);
+
     document.getElementById("totalEarning").textContent =
       "Rs. " + lifetimeEarning.toLocaleString("en-PK");
 
@@ -2897,76 +2898,122 @@ async function loadMemberData() {
 
     document.getElementById("referralBalance").textContent =
       "Rs. " + referral.toLocaleString("en-PK");
-  }
 
-  const {data:membership} = await db
-    .from("memberships")
-    .select("status,activated_at,plans(name,price)")
-    .eq("user_id",currentUser.id)
-    .eq("status","active")
-    .order("activated_at",{ascending:false})
-    .limit(1)
-    .maybeSingle();
 
-  document.getElementById("activePlan").textContent =
-    membership?.plans?.name || "None";
+    // LOAD ACTIVE MEMBERSHIP
+    const membershipResult = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f760002a1176c8d2",
+      queries: [
+        Appwrite.Query.equal("user_id", currentUser.id),
+        Appwrite.Query.equal("status", "active"),
+        Appwrite.Query.orderDesc("activated_at"),
+        Appwrite.Query.limit(1)
+      ]
+    });
 
-  document.getElementById("memberPlanName").textContent =
-    membership?.plans?.name || "None";
+    const membership = membershipResult.rows?.[0] || null;
 
-  document.getElementById("memberPlanPrice").textContent =
-    membership?.plans?.price
-    ? "Rs. " + Number(membership.plans.price).toLocaleString("en-PK")
-    : "Rs. 0";
+    let plan = null;
 
-  document.getElementById("memberPlanDate").textContent =
-    membership?.activated_at
-    ? new Date(membership.activated_at).toLocaleDateString("en-PK")
-    : "Not Activated";
+    if (membership && membership.plan_id) {
 
-  const {data:transactions,error} = await db
-    .from("wallet_ledger")
-    .select("*")
-    .eq("user_id",currentUser.id)
-    .order("created_at",{ascending:false})
-    .limit(10);
+      try {
 
-  const table = document.getElementById("transactions");
+        plan = await window.azdarDB.getRow({
+          databaseId: window.AZDAR_DATABASE_ID,
+          tableId: "6b14f49600264e9a2a6d",
+          rowId: membership.plan_id
+        });
 
-  if(error) {
-    table.innerHTML = "<tr><td colspan='3'>Unable to load records</td></tr>";
-  } else if(!transactions || !transactions.length) {
-    table.innerHTML = "<tr><td colspan='3'>No transactions yet</td></tr>";
-  } else {
+      } catch (error) {
+        console.error("Plan loading error:", error);
+      }
 
-    table.innerHTML = "";
+    }
 
-    transactions.forEach(item=>{
+    document.getElementById("activePlan").textContent =
+      plan?.name || "None";
 
-      const tr = document.createElement("tr");
+    document.getElementById("memberPlanPrice").textContent =
+      plan?.price
+        ? "Rs. " + Number(plan.price).toLocaleString("en-PK")
+        : "Rs. 0";
 
-      const date = new Date(item.created_at).toLocaleDateString();
-      const amount = Number(item.amount).toLocaleString("en-PK");
+    document.getElementById("memberPlanDate").textContent =
+      membership?.activated_at
+        ? new Date(membership.activated_at).toLocaleDateString("en-PK")
+        : "Not Activated";
 
-      const cells = [
-        date,
-        item.entry_type.replace("_"," "),
-        "Rs. " + amount
-      ];
 
-      cells.forEach(value=>{
-        const td = document.createElement("td");
-        td.textContent = value;
-        tr.appendChild(td);
+    // LOAD RECENT TRANSACTIONS
+    const transactionResult = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f92d0009c8456733",
+      queries: [
+        Appwrite.Query.equal("user_id", currentUser.id),
+        Appwrite.Query.orderDesc("created_at"),
+        Appwrite.Query.limit(10)
+      ]
+    });
+
+    const transactions = transactionResult.rows || [];
+    const table = document.getElementById("transactions");
+
+    if (!transactions.length) {
+
+      table.innerHTML =
+        "<tr><td colspan='3'>No transactions yet</td></tr>";
+
+    } else {
+
+      table.innerHTML = "";
+
+      transactions.forEach(item => {
+
+        const tr = document.createElement("tr");
+
+        const date = item.created_at
+          ? new Date(item.created_at).toLocaleDateString()
+          : "-";
+
+        const amount = Number(item.amount).toLocaleString("en-PK");
+
+        const cells = [
+          date,
+          (item.entry_type || "").replace(/_/g, " "),
+          "Rs. " + amount
+        ];
+
+        cells.forEach(value => {
+          const td = document.createElement("td");
+          td.textContent = value;
+          tr.appendChild(td);
+        });
+
+        table.appendChild(tr);
+
       });
 
-      table.appendChild(tr);
-    });
+    }
+
+    // LOAD DAILY VIDEO
+    await loadDailyVideo();
+
+  } catch (error) {
+
+    console.error("Member data error:", error);
+
+    message(
+      "dashboardMessage",
+      "Unable to load member data: " + error.message,
+      "error"
+    );
+
   }
 
-  // Load daily video
-  await loadDailyVideo();
 }
+  
   
 // =================================
 // ADMIN DATA + FINANCIAL OVERVIEW
