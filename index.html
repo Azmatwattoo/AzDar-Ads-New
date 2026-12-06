@@ -3647,63 +3647,75 @@ if (!execution.responseStatusCode || execution.responseStatusCode >= 400 || !dat
 });
 
 // MEMBER WITHDRAWAL HISTORY
+
 async function loadWithdrawalHistory(){
 
   const list = document.getElementById("withdrawHistory");
 
-  if(!currentUser) return;
+  if(!currentUser || !list) return;
 
   list.textContent = "Loading...";
 
-  const {data,error} = await db
-    .from("withdrawals")
-    .select("id,amount,payment_method,account_title,account_number,status,admin_note,created_at")
-    .eq("user_id",currentUser.id)
-    .order("created_at",{ascending:false});
+  try{
 
-  if(error){
-    list.textContent = "Error: " + error.message;
-    return;
-  }
-
-  list.replaceChildren();
-
-  if(!data || !data.length){
-    list.textContent = "No withdrawal requests yet.";
-    return;
-  }
-
-  data.forEach(item=>{
-
-    const card = document.createElement("div");
-    card.className = "withdraw-record";
-
-    const details = [
-      "Amount: Rs. " + Number(item.amount).toLocaleString("en-PK"),
-      "Method: " + item.payment_method,
-      "Account Title: " + item.account_title,
-      "Account Number: " + item.account_number,
-      "Date: " + new Date(item.created_at).toLocaleString(),
-      "Status: " + item.status.toUpperCase()
-    ];
-
-    details.forEach(value=>{
-      const p = document.createElement("p");
-      p.textContent = value;
-      card.appendChild(p);
+    const result = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f8bd00270ee9ab46",
+      queries: [
+        Appwrite.Query.equal("user_id", currentUser.id),
+        Appwrite.Query.orderDesc("created_at"),
+        Appwrite.Query.limit(100)
+      ]
     });
 
-    if(item.admin_note){
-      const note = document.createElement("p");
-      note.textContent = "Admin Note: " + item.admin_note;
-      card.appendChild(note);
+    const data = result.rows || [];
+
+    list.replaceChildren();
+
+    if(!data.length){
+      list.textContent = "No withdrawal requests yet.";
+      return;
     }
 
-    list.appendChild(card);
+    data.forEach(item=>{
 
-  });
+      const card = document.createElement("div");
+      card.className = "withdraw-record";
+
+      const details = [
+        "Amount: Rs. " + Number(item.amount || 0).toLocaleString("en-PK"),
+        "Method: " + (item.payment_method || "Not available"),
+        "Account Title: " + (item.account_title || "Not available"),
+        "Account Number: " + (item.account_number || "Not available"),
+        "Date: " + new Date(item.created_at).toLocaleString(),
+        "Status: " + String(item.status || "pending").toUpperCase()
+      ];
+
+      details.forEach(value=>{
+        const p = document.createElement("p");
+        p.textContent = value;
+        card.appendChild(p);
+      });
+
+      if(item.admin_note){
+        const note = document.createElement("p");
+        note.textContent = "Admin Note: " + item.admin_note;
+        card.appendChild(note);
+      }
+
+      list.appendChild(card);
+
+    });
+
+  }catch(error){
+
+    console.error("Withdrawal history error:", error);
+    list.textContent = "Error: " + error.message;
+
+  }
 
 }
+  
 
 // ADMIN WITHDRAWAL MANAGEMENT
 async function loadAdminWithdrawals(){
