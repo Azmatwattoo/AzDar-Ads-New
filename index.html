@@ -1472,6 +1472,8 @@ input:focus,select:focus {
   const message = document.getElementById("azDepositMessage");
   const submit = document.getElementById("azSubmit");
 
+  planSelect.innerHTML = '<option value="">Loader started...</option>';
+  
   try {
 
     const result = await window.azdarDB.listRows({
