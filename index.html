@@ -3600,15 +3600,25 @@ document.getElementById("withdrawForm")
 
   try{
 
-    const {data,error} = await db.rpc(
-      "request_withdrawal",
-      {
-        p_amount:amount,
-        p_payment_method:method,
-        p_account_title:title,
-        p_account_number:number
-      }
-    );
+    const execution = await window.azdarFunctions.createExecution({
+  functionId: "6b15140a000ca97b785a",
+  body: JSON.stringify({
+    action: "withdrawal_request",
+    amount: amount,
+    payment_method: method,
+    account_title: title,
+    account_number: number
+  }),
+  async: false,
+  path: "/",
+  method: "POST"
+});
+
+const data = JSON.parse(execution.responseBody || "{}");
+
+if (!execution.responseStatusCode || execution.responseStatusCode >= 400 || !data.success) {
+  throw new Error(data.message || "Withdrawal request failed.");
+}
 
     if(error) throw error;
 
