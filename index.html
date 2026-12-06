@@ -2685,172 +2685,184 @@ async function loadReferralTeam() {
 }
   
   
+
 // =================================
-// AZDAR DAILY VIDEO LOADER
+// AZDAR DAILY VIDEO LOADER - APPWRITE
 // =================================
 
-  
 async function loadDailyVideo() {
   const box = document.getElementById("azdarVideoList");
   if (!box) return;
 
   box.textContent = "Loading video...";
 
-  const { data: tasks, error } = await db
-    .from("ad_tasks")
-    .select("id,title,video_url,minimum_watch_seconds")
-    .eq("active", true)
-    .limit(1);
+  try {
+    const result = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14faa4003dfe62bd98",
+      queries: [
+        Appwrite.Query.equal("is_active", true),
+        Appwrite.Query.limit(1)
+      ]
+    });
 
-  if (error) {
-    box.textContent = "Video load error: " + error.message;
-    return;
-  }
-
-  if (!tasks || tasks.length === 0) {
-    box.textContent = "No active video available right now.";
-    return;
-  }
-
-  const task = tasks[0];
-  box.replaceChildren();
-
-  const title = document.createElement("h3");
-  title.textContent = task.title;
-  box.appendChild(title);
-
-  const video = document.createElement("video");
-  video.controls = true;
-  video.playsInline = true;
-  video.preload = "metadata";
-  video.style.width = "100%";
-  video.style.borderRadius = "12px";
-  video.style.background = "#000";
-
-  const source = document.createElement("source");
-  source.src = task.video_url;
-  source.type = "video/mp4";
-  video.appendChild(source);
-  box.appendChild(video);
-
-  const info = document.createElement("p");
-  info.className = "muted";
-  info.textContent =
-    "Play video for at least " +
-    task.minimum_watch_seconds +
-    " seconds to claim your daily reward.";
-  box.appendChild(info);
-
-  let viewId = null;
-  let starting = false;
-  let sessionReady = false;
-  let claiming = false;
-  let claimed = false;
-  let watchedSeconds = 0;
-  let lastMediaTime = null;
-
-  // Start secure watch session
-  video.addEventListener("play", async () => {
-    if (sessionReady || starting || claimed) return;
-
-    starting = true;
-    info.textContent = "Starting your watch session...";
-
-    const { data, error } = await db.rpc(
-      "start_daily_ad_watch",
-      { p_task_id: task.id }
-    );
-
-    starting = false;
-
-    if (error) {
-      info.textContent = "Could not start: " + error.message;
+    if (!result.rows || result.rows.length === 0) {
+      box.textContent = "No active video available right now.";
       return;
     }
 
-    viewId = data;
-    sessionReady = true;
-    lastMediaTime = video.currentTime;
+    const task = result.rows[0];
+    box.replaceChildren();
 
-    info.textContent = "Video playing. Keep watching...";
-  });
+    const title = document.createElement("h3");
+    title.textContent = task.title;
+    box.appendChild(title);
 
-  // Count actual video playback progress
-  video.addEventListener("timeupdate", async () => {
-    if (
-      !sessionReady ||
-      claimed ||
-      claiming ||
-      video.paused ||
-      video.seeking
-    ) return;
+    const video = document.createElement("video");
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.style.width = "100%";
+    video.style.borderRadius = "12px";
+    video.style.background = "#000";
 
-    const currentTime = video.currentTime;
+    const source = document.createElement("source");
+    source.src = task.video_url;
+    source.type = "video/mp4";
+    video.appendChild(source);
+    box.appendChild(video);
 
-    if (lastMediaTime === null) {
-      lastMediaTime = currentTime;
-      return;
-    }
-
-    const difference = currentTime - lastMediaTime;
-    lastMediaTime = currentTime;
-
-    // Ignore large jumps caused by seeking or buffering
-    if (difference > 0 && difference <= 1.5) {
-      watchedSeconds += difference;
-    }
-
-    const requiredSeconds =
-      Number(task.minimum_watch_seconds) || 15;
-
-    if (watchedSeconds < requiredSeconds) {
-      info.textContent =
-        "Watched: " + Math.floor(watchedSeconds) +
-        " / " + requiredSeconds + " seconds";
-      return;
-    }
-
-    claiming = true;
-    info.textContent = "Verifying watch and crediting reward...";
-
-    const { data, error } = await db.rpc(
-      "claim_daily_ad_reward",
-      { p_view_id: viewId }
-    );
-
-    if (error) {
-      claiming = false;
-      info.textContent = "Reward error: " + error.message;
-      return;
-    }
-
-    if (data && data.success) {
-      claimed = true;
-      info.textContent =
-        "Congratulations! Rs. " +
-        data.reward +
-        " credited to your wallet. Please refresh your dashboard to update the balance.";
-      video.pause();
-    } else {
-      claiming = false;
-      info.textContent = "Reward verification failed. Please try again.";
-    }
-  });
-
-  video.addEventListener("pause", () => {
-    lastMediaTime = null;
-  });
-
-  video.addEventListener("seeking", () => {
-    lastMediaTime = null;
-  });
-
-  video.addEventListener("error", () => {
+    const info = document.createElement("p");
+    info.className = "muted";
     info.textContent =
-      "Video could not play. Please contact admin.";
-  });
+      "Play video for at least " +
+      task.minimum_watch_seconds +
+      " seconds to claim your daily reward.";
+    box.appendChild(info);
+
+    async function callRewardFunction(action, data = {}) {
+      const execution = await window.azdarFunctions.createExecution({
+        functionId: window.AZDAR_REWARD_FUNCTION_ID,
+        body: JSON.stringify({ action, ...data }),
+        async: false,
+        path: "/",
+        method: "POST"
+      });
+
+      const response = JSON.parse(execution.responseBody || "{}");
+
+      if (execution.responseStatusCode >= 400 || response.success === false) {
+        throw new Error(response.error || response.message || "Reward request failed.");
+      }
+
+      return response;
+    }
+
+    let viewId = null;
+    let starting = false;
+    let sessionReady = false;
+    let claiming = false;
+    let claimed = false;
+    let watchedSeconds = 0;
+    let lastMediaTime = null;
+
+    video.addEventListener("play", async () => {
+      if (sessionReady || starting || claimed) return;
+
+      starting = true;
+      info.textContent = "Starting your watch session...";
+
+      try {
+        const data = await callRewardFunction("start", {
+          taskId: task.$id
+        });
+
+        viewId = data.viewId;
+        sessionReady = true;
+        lastMediaTime = video.currentTime;
+        info.textContent = "Video playing. Keep watching...";
+      } catch (error) {
+        info.textContent = "Could not start: " + error.message;
+        video.pause();
+      } finally {
+        starting = false;
+      }
+    });
+
+    video.addEventListener("timeupdate", async () => {
+      if (
+        !sessionReady ||
+        claimed ||
+        claiming ||
+        video.paused ||
+        video.seeking
+      ) return;
+
+      const currentTime = video.currentTime;
+
+      if (lastMediaTime === null) {
+        lastMediaTime = currentTime;
+        return;
+      }
+
+      const difference = currentTime - lastMediaTime;
+      lastMediaTime = currentTime;
+
+      if (difference > 0 && difference <= 1.5) {
+        watchedSeconds += difference;
+      }
+
+      const requiredSeconds =
+        Number(task.minimum_watch_seconds) || 15;
+
+      if (watchedSeconds < requiredSeconds) {
+        info.textContent =
+          "Watched: " + Math.floor(watchedSeconds) +
+          " / " + requiredSeconds + " seconds";
+        return;
+      }
+
+      claiming = true;
+      info.textContent = "Verifying watch and crediting reward...";
+
+      try {
+        const data = await callRewardFunction("claim", {
+          viewId: viewId
+        });
+
+        if (data.success) {
+          claimed = true;
+          info.textContent =
+            "Congratulations! Rs. " +
+            data.reward +
+            " credited to your wallet. Refresh your dashboard to update the balance.";
+          video.pause();
+        } else {
+          throw new Error("Reward verification failed.");
+        }
+      } catch (error) {
+        info.textContent = "Reward error: " + error.message;
+      } finally {
+        if (!claimed) claiming = false;
+      }
+    });
+
+    video.addEventListener("pause", () => {
+      lastMediaTime = null;
+    });
+
+    video.addEventListener("seeking", () => {
+      lastMediaTime = null;
+    });
+
+    video.addEventListener("error", () => {
+      info.textContent = "Video could not play. Please contact admin.";
+    });
+
+  } catch (error) {
+    box.textContent = "Video load error: " + error.message;
+  }
 }
-  
 
 // =================================
 // MEMBER DATA - APPWRITE
