@@ -3255,57 +3255,54 @@ async function getWithdrawalBalance() {
 
 // LOAD MEMBER WITHDRAWAL RESTRICTIONS
 
-async function loadAzdarWithdrawalRules(){
+async function loadAzdarWithdrawalRules() {
+  if (!currentUser) return;
 
-  if(!currentUser) return;
+  const membershipResult = await window.azdarDB.listRows({
+    databaseId: window.AZDAR_DATABASE_ID,
+    tableId: "6b14f760002a1176c8d2",
+    queries: [
+      Appwrite.Query.equal("user_id", currentUser.id),
+      Appwrite.Query.equal("status", "active"),
+      Appwrite.Query.orderDesc("activated_at"),
+      Appwrite.Query.limit(1)
+    ]
+  });
 
-  const {data:memberships,error:membershipError} = await db
-    .from("memberships")
-    .select("activated_at,withdrawal_cycle_started_at,plans(name)")
-    .eq("user_id",currentUser.id)
-    .eq("status","active")
-    .order("activated_at",{ascending:false})
-    .limit(1);
+  const membership = membershipResult.rows?.[0] || null;
 
-  if(membershipError) throw membershipError;
+  azdarMembershipActivatedAt = membership?.activated_at || null;
 
-  const membership =
-    memberships && memberships.length
-      ? memberships[0]
-      : null;
+  azdarCycleStartedAt = membership
+    ? membership.withdrawal_cycle_started_at || membership.activated_at
+    : null;
 
-  azdarMembershipActivatedAt =
-    membership ? membership.activated_at : null;
+  azdarPlanName = "";
 
-  azdarCycleStartedAt =
-    membership
-      ? (
-          membership.withdrawal_cycle_started_at ||
-          membership.activated_at
-        )
-      : null;
-  
-  azdarPlanName =
-    membership?.plans?.name || "";
+  if (membership?.plan_id) {
+    const plan = await window.azdarDB.getRow({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f49600264e9a2a6d",
+      rowId: membership.plan_id
+    });
 
-  const {data:withdrawals,error:withdrawalError} = await db
-    .from("withdrawals")
-    .select("created_at,status")
-    .eq("user_id",currentUser.id)
-    .order("created_at",{ascending:false})
-    .limit(1);
+    azdarPlanName = plan.name || "";
+  }
 
-  if(withdrawalError) throw withdrawalError;
+  const withdrawalResult = await window.azdarDB.listRows({
+    databaseId: window.AZDAR_DATABASE_ID,
+    tableId: "6b14f8bd00270ee9ab46",
+    queries: [
+      Appwrite.Query.equal("user_id", currentUser.id),
+      Appwrite.Query.orderDesc("created_at"),
+      Appwrite.Query.limit(1)
+    ]
+  });
 
-  azdarLastWithdrawalAt =
-    withdrawals && withdrawals.length
-      ? withdrawals[0].created_at
-      : null;
+  const lastWithdrawal = withdrawalResult.rows?.[0] || null;
 
-  azdarLastWithdrawalStatus =
-    withdrawals && withdrawals.length
-      ? withdrawals[0].status
-      : null;
+  azdarLastWithdrawalAt = lastWithdrawal?.created_at || null;
+  azdarLastWithdrawalStatus = lastWithdrawal?.status || null;
 }
 
 function getAzdarPakistanTime(){
