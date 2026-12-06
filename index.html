@@ -2577,33 +2577,40 @@ if (addMemberForm) {
     planSelect.innerHTML = '<option value="">Loading plans...</option>';
     result.textContent = "";
 
-    const { data, error } = await db
-      .from("plans")
-      .select("id,name,price")
-      .eq("active", true)
-      .order("price");
+    try {
+      const response = await window.azdarDB.listRows({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f49600264e9a2a6d",
+        queries: [
+          Appwrite.Query.equal("is_active", true),
+          Appwrite.Query.orderAsc("price"),
+          Appwrite.Query.limit(100)
+        ]
+      });
 
-    if (error) {
+      const plans = response.rows || [];
+
+      if (!plans.length) {
+        planSelect.innerHTML = '<option value="">No active plans found</option>';
+        return;
+      }
+
+      planSelect.innerHTML = '<option value="">Select Plan</option>';
+
+      plans.forEach(plan => {
+        const option = document.createElement("option");
+        option.value = plan.$id;
+        option.textContent = plan.name + " - Rs. " + plan.price;
+        planSelect.appendChild(option);
+      });
+
+      result.textContent = "Plans loaded successfully.";
+
+    } catch (error) {
+      console.error("Plan loading error:", error);
       planSelect.innerHTML = '<option value="">Failed to load plans</option>';
       result.textContent = error.message;
-      return;
     }
-
-    if (!data || data.length === 0) {
-      planSelect.innerHTML = '<option value="">No active plans found</option>';
-      return;
-    }
-
-    planSelect.innerHTML = '<option value="">Select Plan</option>';
-
-    data.forEach(plan => {
-      const option = document.createElement("option");
-      option.value = plan.id;
-      option.textContent = plan.name + " - Rs. " + plan.price;
-      planSelect.appendChild(option);
-    });
-
-    result.textContent = "Plans loaded successfully.";
   }
 
   window.loadAddMemberPlans = loadAddMemberPlans;
