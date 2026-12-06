@@ -2258,6 +2258,7 @@ async function loadDashboard(user) {
     if (profile.role === "admin") {
 
       await loadAdminDepositRequests();
+      await loadAdminWithdrawals();
 
       document.getElementById("adminPanel").classList.remove("hidden");
 
