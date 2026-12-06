@@ -1900,79 +1900,54 @@ const {error:updateError} = await db
 
 <script>
 (async function () {
-  const db = window.supabase.createClient(
-    "https://wtkcuyireeeuvckcyjys.supabase.co",
-    "sb_publishable_1TaAxn0Uq3X36v0YE4YltA_y0l5HILt"
-  );
-
   const list = document.getElementById("azHistoryList");
   const refresh = document.getElementById("azHistoryRefresh");
 
   async function loadHistory() {
     list.textContent = "Loading...";
 
-    const { data: auth, error: authError } =
-      await db.auth.getUser();
+    try {
+      const user = await window.azdarAccount.get();
 
-    if (authError || !auth.user) {
-      list.textContent = "Please login to view your deposits.";
-      return;
-    }
-
-    const { data, error } = await db
-      .from("deposits")
-      .select("id,plan_id,amount,payment_method,transaction_reference,status,created_at")
-      .eq("user_id", auth.user.id)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      list.textContent = "Error: " + error.message;
-      return;
-    }
-
-    list.replaceChildren();
-
-    if (!data || data.length === 0) {
-      list.textContent = "No deposit history found.";
-      return;
-    }
-
-    for (const item of data) {
-      const plan = await db
-        .from("plans")
-        .select("name")
-        .eq("id", item.plan_id)
-        .maybeSingle();
-
-      const card = document.createElement("div");
-      card.style.cssText =
-        "background:#07111f;border:1px solid #263c58;" +
-        "border-radius:10px;padding:14px;margin:12px 0;color:white";
-
-      const fields = [
-        "Plan: " + (plan.data?.name || "Unknown"),
-        "Amount: Rs. " + item.amount,
-        "Payment: " + item.payment_method,
-        "Transaction: " + item.transaction_reference,
-        "Date: " + new Date(item.created_at).toLocaleString()
-      ];
-
-      fields.forEach(value => {
-        const p = document.createElement("p");
-        p.textContent = value;
-        card.appendChild(p);
+      const result = await window.azdarDB.listRows({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f825002b456399f3",
+        queries: [
+          Appwrite.Query.equal("user_id", user.$id),
+          Appwrite.Query.orderDesc("created_at"),
+          Appwrite.Query.limit(100)
+        ]
       });
 
-      const status = document.createElement("p");
-      const state = String(item.status || "pending").toLowerCase();
-      status.textContent = "Status: " + state.toUpperCase();
-      status.style.fontWeight = "bold";
-      status.style.color =
-        state === "approved" ? "#00e5a0" :
-        state === "rejected" ? "#ff7070" : "#ffd166";
+      list.replaceChildren();
 
-      card.appendChild(status);
-      list.appendChild(card);
+      if (!result.rows?.length) {
+        list.textContent = "No deposit history found.";
+        return;
+      }
+
+      for (const item of result.rows) {
+        const card = document.createElement("div");
+        card.style.cssText =
+          "background:#07111f;border:1px solid #263c58;" +
+          "border-radius:10px;padding:14px;margin:12px 0;color:white";
+
+        [
+          "Amount: Rs. " + item.amount,
+          "Payment: " + item.payment_method,
+          "Transaction: " + item.transaction_id,
+          "Date: " + new Date(item.created_at).toLocaleString(),
+          "Status: " + String(item.status || "pending").toUpperCase()
+        ].forEach(value => {
+          const p = document.createElement("p");
+          p.textContent = value;
+          card.appendChild(p);
+        });
+
+        list.appendChild(card);
+      }
+    } catch (error) {
+      list.textContent = error.message;
     }
   }
 
@@ -1980,6 +1955,7 @@ const {error:updateError} = await db
   await loadHistory();
 })();
 </script>
+      
 <!-- AZDAR MEMBER DEPOSIT HISTORY END -->
   
 <!-- AZDAR VIDEO ADS START -->
