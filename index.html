@@ -2302,7 +2302,7 @@ if (addMemberForm) {
         databaseId: window.AZDAR_DATABASE_ID,
         tableId: "6b14f49600264e9a2a6d",
         queries: [
-          Appwrite.Query.equal("active", true),
+          Appwrite.Query.equal("is_active", true),
           Appwrite.Query.orderAsc("price"),
           Appwrite.Query.limit(100)
         ]
