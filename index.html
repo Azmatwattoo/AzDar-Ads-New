@@ -3620,12 +3620,6 @@ if (!execution.responseStatusCode || execution.responseStatusCode >= 400 || !dat
   throw new Error(data.message || "Withdrawal request failed.");
 }
 
-    if(error) throw error;
-
-    if(data && data.success === false){
-      throw new Error(data.message || "Withdrawal request failed.");
-    }
-
     message(
       "withdrawMessage",
       "Withdrawal request submitted successfully. Admin approval is pending.",
