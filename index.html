@@ -2173,66 +2173,6 @@ async function resetPassword() {
 
   }
 }
-
-  // =================================
-// LOAD DASHBOARD
-// =================================
-
-async function loadDashboard(user) {
-  currentUser = user;
-
-  document.getElementById("authSection").classList.add("hidden");
-  document.getElementById("dashboardSection").classList.remove("hidden");
-  document.getElementById("topStatus").textContent = "CONNECTED";
-
-  const { data: profile, error } = await db
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-
-  if (error || !profile) {
-    message("dashboardMessage", "Profile not found. Please contact admin.", "error");
-    return;
-  }
-
-  const maintenanceOn = await getMaintenanceStatus();
-
-if (maintenanceOn && profile.role !== "admin") {
-  await db.auth.signOut();
-
-  currentUser = null;
-  currentProfile = null;
-
-  document.getElementById("authSection").classList.add("hidden");
-  document.getElementById("dashboardSection").classList.add("hidden");
-  document.getElementById("maintenanceSection").classList.remove("hidden");
-
-  document.getElementById("topStatus").textContent = "MAINTENANCE";
-  return;
-}
-  
-  
-// CHECK ACCOUNT SUSPENSION
-if (profile.is_suspended === true) {
-
-  currentProfile = null;
-  currentUser = null;
-
-  await db.auth.signOut();
-
-  document.getElementById("dashboardSection").classList.add("hidden");
-  document.getElementById("authSection").classList.remove("hidden");
-
-  message(
-    "authMessage",
-    "Your account has been suspended. Please contact AzDar Administration.",
-    "error"
-  );
-
-  return;
-}
-
   
 // =================================
 // LOAD DASHBOARD - APPWRITE
