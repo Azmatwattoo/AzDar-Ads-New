@@ -2271,8 +2271,9 @@ async function register() {
   }
 }
 
+
 // =================================
-// LOGIN
+// LOGIN - APPWRITE
 // =================================
 
 async function login() {
@@ -2280,8 +2281,8 @@ async function login() {
   const email = document.getElementById("loginEmail").value.trim();
   const password = document.getElementById("loginPassword").value;
 
-  if(!email || !password) {
-    return message("authMessage","Enter email and password.","error");
+  if (!email || !password) {
+    return message("authMessage", "Enter email and password.", "error");
   }
 
   const btn = document.querySelector("#loginForm button");
@@ -2290,23 +2291,29 @@ async function login() {
 
   try {
 
-    const {data,error} = await db.auth.signInWithPassword({
-      email,password
+    await window.azdarAccount.createEmailPasswordSession({
+      email: email,
+      password: password
     });
 
-    if(error) throw error;
+    const user = await window.azdarAccount.get();
 
-    await loadDashboard(data.user);
+    await loadDashboard(user);
 
-  } catch(error) {
-    message("authMessage",error.message,"error");
+  } catch (error) {
+
+    console.error("Login error:", error);
+    message("authMessage", error.message || "Login failed.", "error");
+
   } finally {
+
     btn.disabled = false;
     btn.textContent = "LOGIN NOW";
+
   }
 }
 
-  window.login = login;
+window.login = login; 
 
 // =================================
 // PASSWORD RESET
