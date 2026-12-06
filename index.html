@@ -1580,8 +1580,7 @@ input:focus,select:focus {
   const list = document.getElementById("azPendingList");
   const refresh = document.getElementById("azRefreshDeposits");
 
-  if (!window.currentProfile ||
-      window.currentProfile.role !== "admin") return;
+  if (!currentProfile || currentProfile.role !== "admin") return;
 
   panel.style.display = "block";
 
