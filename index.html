@@ -23,6 +23,8 @@ window.azdarClient = new Appwrite.Client()
     .setProject("6b14f15f0028a4925c64");
 
 window.azdarAccount = new Appwrite.Account(window.azdarClient);
+window.azdarFunctions = new Appwrite.Functions(window.azdarClient);
+window.AZDAR_REWARD_FUNCTION_ID = "6b1552e0002bdb5da2c9";
 window.azdarDB = new Appwrite.TablesDB(window.azdarClient);
 
 window.AZDAR_DATABASE_ID = "6b14f1ee000f4a09d6f4";
