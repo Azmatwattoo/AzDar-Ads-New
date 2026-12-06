@@ -2106,67 +2106,86 @@ const db = window.supabase.createClient(
 );
 
   
-async function getMaintenanceStatus() {
-  const { data, error } = await db
-    .from("site_settings")
-    .select("maintenance_enabled")
-    .eq("id", 1)
-    .single();
+// =================================
+// APPWRITE MAINTENANCE SYSTEM
+// =================================
 
-  if (error || !data) {
+async function getMaintenanceStatus() {
+
+  try {
+
+    const result = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14fbe00039f8bffe40",
+      queries: [Appwrite.Query.limit(1)]
+    });
+
+    if (!result.rows || result.rows.length === 0) {
+      console.error("Maintenance settings row not found.");
+      return true;
+    }
+
+    return result.rows[0].maintenance_enabled === true;
+
+  } catch (error) {
+
     console.error("Maintenance check:", error);
     return true;
-  }
 
-  return data.maintenance_enabled === true;
+  }
 }
 
 async function toggleMaintenance() {
+
   if (!currentProfile || currentProfile.role !== "admin") {
     return alert("Admin access required!");
   }
 
-  const { data, error: readError } = await db
-    .from("site_settings")
-    .select("maintenance_enabled")
-    .eq("id", 1)
-    .single();
+  try {
 
-  if (readError || !data) {
-    alert("Unable to verify maintenance status. Please try again.");
-    return;
-  }
+    const result = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14fbe00039f8bffe40",
+      queries: [Appwrite.Query.limit(1)]
+    });
 
-  const current = data.maintenance_enabled;
+    if (!result.rows || result.rows.length === 0) {
+      return alert("Maintenance settings row not found!");
+    }
 
-  const { error } = await db
-    .from("site_settings")
-    .update({
-      maintenance_enabled: !current,
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", 1);
+    const settings = result.rows[0];
+    const newStatus = !settings.maintenance_enabled;
 
-  if (error) {
+    await window.azdarDB.updateRow({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14fbe00039f8bffe40",
+      rowId: settings.$id,
+      data: {
+        maintenance_enabled: newStatus
+      }
+    });
+
+    const status = document.getElementById("maintenanceStatus");
+
+    if (status) {
+      status.textContent = newStatus
+        ? "MAINTENANCE IS ON"
+        : "WEBSITE IS LIVE";
+    }
+
+    alert(newStatus ? "Maintenance Enabled!" : "Website is Live!");
+
+  } catch (error) {
+
+    console.error("Maintenance update:", error);
     alert("Error: " + error.message);
-    return;
+
   }
-
-  const status = document.getElementById("maintenanceStatus");
-
-  if (status) {
-    status.textContent = !current
-      ? "MAINTENANCE IS ON"
-      : "WEBSITE IS LIVE";
-  }
-
-  alert(!current ? "Maintenance Enabled!" : "Website is Live!");
 }
 
 window.toggleMaintenance = toggleMaintenance;
   
-let currentUser = null;
-let currentProfile = null;
+
 
 // =================================
 // AUTH DISPLAY
