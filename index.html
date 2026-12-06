@@ -2086,7 +2086,6 @@ async function register() {
 // =================================
 
 async function login() {
-
   const email = document.getElementById("loginEmail").value.trim();
   const password = document.getElementById("loginPassword").value;
 
@@ -2094,35 +2093,28 @@ async function login() {
     return message("authMessage", "Enter email and password.", "error");
   }
 
-  const btn = document.querySelector("#loginForm button");
-  btn.disabled = true;
-  btn.textContent = "LOGGING IN...";
+  let stage = "Creating session";
 
   try {
-
     await window.azdarAccount.createEmailPasswordSession({
-      email: email,
-      password: password
+      email,
+      password
     });
 
+    stage = "Fetching account";
+
     const user = await window.azdarAccount.get();
+
+    stage = "Loading dashboard";
 
     await loadDashboard(user);
 
   } catch (error) {
-
     console.error("Login error:", error);
-    message("authMessage", error.message || "Login failed.", "error");
-
-  } finally {
-
-    btn.disabled = false;
-    btn.textContent = "LOGIN NOW";
-
+    message("authMessage", stage + ": " + error.message, "error");
   }
 }
-
-window.login = login; 
+window.login = login;
 
 
 // =================================
