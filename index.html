@@ -3076,158 +3076,108 @@ async function loadMemberData() {
 // ADMIN DATA + FINANCIAL OVERVIEW
 // =================================
 
+  
 async function loadAdminData() {
-
   const money = value =>
     "Rs. " + Number(value || 0).toLocaleString("en-PK");
 
-  const [members, deposits, withdrawals] = await Promise.all([
+  try {
+    const [members, deposits, withdrawals] = await Promise.all([
+      window.azdarDB.listRows({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f2400001a97259d7",
+        queries: [Appwrite.Query.limit(5000)]
+      }),
 
-    db.from("profiles")
-      .select("*", { count: "exact", head: true }),
+      window.azdarDB.listRows({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f825002b456399f3",
+        queries: [Appwrite.Query.limit(5000)]
+      }),
 
-    db.from("deposits")
-      .select("amount,status,created_at,reviewed_at"),
+      window.azdarDB.listRows({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f8bd00270ee9ab46",
+        queries: [Appwrite.Query.limit(5000)]
+      })
+    ]);
 
-    db.from("withdrawals")
-      .select("amount,status,created_at,reviewed_at")
+    const depositRows = deposits.rows || [];
+    const withdrawalRows = withdrawals.rows || [];
 
-  ]);
+    document.getElementById("totalMembers").textContent =
+      members.total ?? members.rows?.length ?? 0;
 
-  // Check database errors
-  if (members.error || deposits.error || withdrawals.error) {
+    document.getElementById("pendingDeposits").textContent =
+      depositRows.filter(x => x.status === "pending").length;
 
-    console.error(
-      "Admin financial data error:",
-      members.error || deposits.error || withdrawals.error
+    document.getElementById("pendingWithdrawals").textContent =
+      withdrawalRows.filter(x => x.status === "pending").length;
+
+    const approvedDeposits =
+      depositRows.filter(x => x.status === "approved");
+
+    const paidWithdrawals =
+      withdrawalRows.filter(x => x.status === "paid");
+
+    const pendingDepositRows =
+      depositRows.filter(x => x.status === "pending");
+
+    const pendingWithdrawalRows =
+      withdrawalRows.filter(x => x.status === "pending");
+
+    const sum = rows => rows.reduce(
+      (total, row) => total + Number(row.amount || 0),
+      0
     );
 
-    const status = document.getElementById("financialStatus");
-
-    if (status) {
-      status.textContent =
-        "Unable to load financial data. Check Supabase permissions.";
-    }
-
-    return;
-  }
-
-  const depositRows = deposits.data || [];
-  const withdrawalRows = withdrawals.data || [];
-
-  // Existing admin statistics
-  document.getElementById("totalMembers").textContent =
-    members.count ?? "-";
-
-  document.getElementById("pendingDeposits").textContent =
-    depositRows.filter(x => x.status === "pending").length;
-
-  document.getElementById("pendingWithdrawals").textContent =
-    withdrawalRows.filter(x => x.status === "pending").length;
-
-  // Status totals
-  const approvedDeposits =
-    depositRows.filter(x => x.status === "approved");
-
-  const paidWithdrawals =
-    withdrawalRows.filter(x => x.status === "paid");
-
-  const pendingDepositRows =
-    depositRows.filter(x => x.status === "pending");
-
-  const pendingWithdrawalRows =
-    withdrawalRows.filter(x => x.status === "pending");
-
-  // Calculate amounts
-  const sum = rows => rows.reduce(
-    (total, row) => total + Number(row.amount || 0),
-    0
-  );
-
-  // Pakistan local date
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Karachi",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(new Date());
-
-  const month = today.slice(0, 7);
-
-  // Approval/payment date
-  const isToday = row => {
-
-    if (!row.reviewed_at) return false;
-
-    return new Intl.DateTimeFormat("en-CA", {
+    const dateFormat = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Karachi",
       year: "numeric",
       month: "2-digit",
       day: "2-digit"
-    }).format(new Date(row.reviewed_at)) === today;
+    });
 
-  };
+    const today = dateFormat.format(new Date());
+    const month = today.slice(0, 7);
 
-  const isThisMonth = row => {
+    const isToday = row =>
+      row.created_at &&
+      dateFormat.format(new Date(row.created_at)) === today;
 
-    if (!row.reviewed_at) return false;
+    const isThisMonth = row =>
+      row.created_at &&
+      dateFormat.format(new Date(row.created_at)).slice(0, 7) === month;
 
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Karachi",
-      year: "numeric",
-      month: "2-digit"
-    }).format(new Date(row.reviewed_at)) === month;
+    const values = {
+      finTotalDeposits: sum(approvedDeposits),
+      finTotalWithdrawals: sum(paidWithdrawals),
+      finPendingDeposits: sum(pendingDepositRows),
+      finPendingWithdrawals: sum(pendingWithdrawalRows),
+      finTodayDeposits: sum(approvedDeposits.filter(isToday)),
+      finTodayWithdrawals: sum(paidWithdrawals.filter(isToday)),
+      finMonthDeposits: sum(approvedDeposits.filter(isThisMonth)),
+      finMonthWithdrawals: sum(paidWithdrawals.filter(isThisMonth))
+    };
 
-  };
+    Object.entries(values).forEach(([id, amount]) => {
+      const element = document.getElementById(id);
+      if (element) element.textContent = money(amount);
+    });
 
-  // Financial overview
-  const values = {
-
-    finTotalDeposits:
-      sum(approvedDeposits),
-
-    finTotalWithdrawals:
-      sum(paidWithdrawals),
-
-    finPendingDeposits:
-      sum(pendingDepositRows),
-
-    finPendingWithdrawals:
-      sum(pendingWithdrawalRows),
-
-    finTodayDeposits:
-      sum(approvedDeposits.filter(isToday)),
-
-    finTodayWithdrawals:
-      sum(paidWithdrawals.filter(isToday)),
-
-    finMonthDeposits:
-      sum(approvedDeposits.filter(isThisMonth)),
-
-    finMonthWithdrawals:
-      sum(paidWithdrawals.filter(isThisMonth))
-
-  };
-
-  // Update dashboard amounts
-  Object.entries(values).forEach(([id, amount]) => {
-
-    const element = document.getElementById(id);
-
-    if (element) {
-      element.textContent = money(amount);
+    const status = document.getElementById("financialStatus");
+    if (status) {
+      status.textContent = "Financial data updated successfully.";
     }
 
-  });
+  } catch (error) {
+    console.error("Admin financial data error:", error);
 
-  // Success message
-  const status = document.getElementById("financialStatus");
-
-  if (status) {
-    status.textContent =
-      "Financial data updated successfully.";
+    const status = document.getElementById("financialStatus");
+    if (status) {
+      status.textContent = "Unable to load financial data: " + error.message;
+    }
   }
-
 }
 
 // =================================
