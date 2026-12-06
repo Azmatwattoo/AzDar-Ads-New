@@ -3787,11 +3787,12 @@ async function logout() {
 }
   
 
-  // =================================
-// AZDAR MEMBER REVIEWS
+// =================================
+// AZDAR MEMBER REVIEWS - APPWRITE
 // =================================
 
 function makeReviewCard(review) {
+
   const card = document.createElement("div");
   card.className = "review-item";
 
@@ -3809,35 +3810,45 @@ function makeReviewCard(review) {
 
   top.append(name, date);
 
-  const stars = document.createElement("div");
-  stars.className = "review-stars";
-  stars.textContent =
-    "★".repeat(Number(review.rating)) +
-    "☆".repeat(5 - Number(review.rating));
-
   const body = document.createElement("p");
   body.style.lineHeight = "1.6";
   body.style.whiteSpace = "pre-wrap";
   body.textContent = review.review_text || "";
 
-  card.append(top, stars, body);
+  card.append(top, body);
 
-if (currentProfile && String(currentProfile.role || "").toLowerCase() === "admin") {
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "btn";
-  remove.textContent = "DELETE REVIEW";
-  remove.style.cssText = "margin-top:10px;background:#9f1239;border-color:#fb7185";
-  remove.onclick = () => deleteMemberReview(review.id);
-  card.appendChild(remove);
+  if (
+    currentProfile &&
+    String(currentProfile.role || "").toLowerCase() === "admin"
+  ) {
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn";
+    remove.textContent = "DELETE REVIEW";
+    remove.style.cssText =
+      "margin-top:10px;background:#9f1239;border-color:#fb7185";
+
+    remove.onclick = () => deleteMemberReview(review.id);
+
+    card.appendChild(remove);
+  }
+
+  return card;
 }
 
-return card;
-}
 
-  async function deleteMemberReview(reviewId) {
-  if (!currentUser || !currentProfile ||
-      String(currentProfile.role || "").toLowerCase() !== "admin") {
+// =================================
+// DELETE MEMBER REVIEW - APPWRITE
+// =================================
+
+async function deleteMemberReview(reviewId) {
+
+  if (
+    !currentUser ||
+    !currentProfile ||
+    String(currentProfile.role || "").toLowerCase() !== "admin"
+  ) {
     alert("Only the administrator can delete reviews.");
     return;
   }
@@ -3846,24 +3857,25 @@ return card;
     return;
   }
 
-  const { data, error } = await db.rpc("delete_member_review", {
-    p_review_id: reviewId
-  });
+  try {
 
-  if (error) {
+    await window.azdarDB.deleteRow({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14fc4d003803ebca78",
+      rowId: reviewId
+    });
+
+    alert("Review deleted successfully.");
+
+    await loadPublicReviews();
+
+  } catch (error) {
+
+    console.error("Delete review error:", error);
     alert("Review could not be deleted: " + error.message);
-    return;
-  }
 
-  if (!data || data.success !== true) {
-    alert("Review was not found or could not be deleted.");
-    return;
   }
-
-  alert("Review deleted successfully.");
-  await loadPublicReviews();
-  }
-  
+}
 
 // =================================
 // LOAD PUBLIC REVIEWS - APPWRITE
