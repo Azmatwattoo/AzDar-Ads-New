@@ -2315,26 +2315,37 @@ async function login() {
 
 window.login = login; 
 
+
 // =================================
-// PASSWORD RESET
+// PASSWORD RESET - APPWRITE
 // =================================
 
 async function resetPassword() {
 
   const email = document.getElementById("loginEmail").value.trim();
 
-  if(!email) {
-    return message("authMessage","Enter your email address first.","error");
+  if (!email) {
+    return message("authMessage", "Enter your email address first.", "error");
   }
 
-  const {error} = await db.auth.resetPasswordForEmail(email,{
-    redirectTo:window.location.href.split("?")[0]
-  });
+  try {
 
-  if(error) {
-    message("authMessage",error.message,"error");
-  } else {
-    message("authMessage","Password reset email sent. Check your inbox.","success");
+    await window.azdarAccount.createRecovery({
+      email: email,
+      url: window.location.href.split("?")[0]
+    });
+
+    message(
+      "authMessage",
+      "Password reset email sent. Check your inbox.",
+      "success"
+    );
+
+  } catch (error) {
+
+    console.error("Password reset error:", error);
+    message("authMessage", error.message || "Unable to send reset email.", "error");
+
   }
 }
 
