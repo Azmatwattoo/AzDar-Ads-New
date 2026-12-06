@@ -3223,35 +3223,34 @@ let azdarLastWithdrawalStatus = null;
 let azdarRulesInterval = null;
 
 // VERIFIED AVAILABLE BALANCE
-async function getWithdrawalBalance(){
+async function getWithdrawalBalance() {
+  const result = await window.azdarDB.listRows({
+    databaseId: window.AZDAR_DATABASE_ID,
+    tableId: "6b14f92d0009c8456733",
+    queries: [
+      Appwrite.Query.equal("user_id", currentUser.id),
+      Appwrite.Query.limit(5000)
+    ]
+  });
 
-  const {data,error} = await db
-    .from("wallet_ledger")
-    .select("amount,entry_type")
-    .eq("user_id",currentUser.id);
+  return (result.rows || []).reduce((total, item) => {
+    const amount = Number(item.amount || 0);
 
-  if(error) throw error;
-
-  return (data || []).reduce((total,item)=>{
-
-    const amount = Number(item.amount);
-
-    if([
+    if ([
       "ad_reward",
       "ad_earning",
       "referral_reward",
       "adjustment"
-    ].includes(item.entry_type)){
+    ].includes(item.entry_type)) {
       return total + amount;
     }
 
-    if(item.entry_type === "withdrawal"){
+    if (item.entry_type === "withdrawal") {
       return total - amount;
     }
 
     return total;
-
-  },0);
+  }, 0);
 }
 
 // LOAD MEMBER WITHDRAWAL RESTRICTIONS
