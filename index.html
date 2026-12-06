@@ -2407,57 +2407,141 @@ if (profile.is_suspended === true) {
 
   return;
 }
+
   
+// =================================
+// LOAD DASHBOARD - APPWRITE
+// =================================
 
-currentProfile = profile;
+async function loadDashboard(user) {
 
-  await loadMemberReviewStatus();
-  await loadPublicReviews();
+  currentUser = {
+    ...user,
+    id: user.$id || user.id
+  };
 
-  document.getElementById("memberName").textContent =
-    profile.full_name || "Member";
+  document.getElementById("authSection").classList.add("hidden");
+  document.getElementById("dashboardSection").classList.remove("hidden");
+  document.getElementById("topStatus").textContent = "CONNECTED";
 
-  document.getElementById("memberEmail").textContent = user.email;
-  document.getElementById("memberId").textContent = profile.id;
-  document.getElementById("myReferral").textContent = profile.referral_code;
-  document.getElementById("roleBadge").textContent = profile.role.toUpperCase();
+  try {
 
-  const referralUrl =
-    window.location.href.split("?")[0] +
-    "?ref=" + encodeURIComponent(profile.referral_code);
+    // GET PROFILE FROM APPWRITE
+    const profileRow = await window.azdarDB.getRow({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f2400001a97259d7",
+      rowId: currentUser.id
+    });
 
-  document.getElementById("referralLink").value = referralUrl;
+    const profile = {
+      ...profileRow,
+      id: profileRow.$id
+    };
 
-  document.getElementById("regReferral").value =
-    new URLSearchParams(window.location.search).get("ref") || "";
-
-  if (profile.role === "admin") {
-    document.getElementById("adminPanel").classList.remove("hidden");
-
+    // MAINTENANCE CHECK
     const maintenanceOn = await getMaintenanceStatus();
 
-document.getElementById("maintenanceStatus").textContent =
-  maintenanceOn ? "MAINTENANCE IS ON" : "WEBSITE IS LIVE";
-    
-    document.getElementById("adminAddHeading").classList.remove("hidden");
-    
-   document.getElementById("adminAddDescription").classList.remove("hidden");
-    
-   document.getElementById("adminAddMemberForm").classList.remove("hidden");
-    
-    if (typeof window.loadAddMemberPlans === "function") {
-      await window.loadAddMemberPlans();
+    if (maintenanceOn && profile.role !== "admin") {
+
+      await window.azdarAccount.deleteSession({
+        sessionId: "current"
+      });
+
+      currentUser = null;
+      currentProfile = null;
+
+      document.getElementById("dashboardSection").classList.add("hidden");
+      document.getElementById("maintenanceSection").classList.remove("hidden");
+      document.getElementById("topStatus").textContent = "MAINTENANCE";
+
+      return;
     }
 
-    await loadAdminData();
+    // ACCOUNT SUSPENSION CHECK
+    if (profile.is_suspended === true) {
+
+      await window.azdarAccount.deleteSession({
+        sessionId: "current"
+      });
+
+      currentProfile = null;
+      currentUser = null;
+
+      document.getElementById("dashboardSection").classList.add("hidden");
+      document.getElementById("authSection").classList.remove("hidden");
+
+      message(
+        "authMessage",
+        "Your account has been suspended. Please contact AzDar Administration.",
+        "error"
+      );
+
+      return;
+    }
+
+    currentProfile = profile;
+
+    await loadMemberReviewStatus();
+    await loadPublicReviews();
+
+    document.getElementById("memberName").textContent =
+      profile.full_name || "Member";
+
+    document.getElementById("memberEmail").textContent = user.email || "";
+    document.getElementById("memberId").textContent = profile.id;
+    document.getElementById("myReferral").textContent =
+      profile.referral_code || "";
+
+    document.getElementById("roleBadge").textContent =
+      (profile.role || "member").toUpperCase();
+
+    const referralUrl =
+      window.location.href.split("?")[0] +
+      "?ref=" + encodeURIComponent(profile.referral_code || "");
+
+    document.getElementById("referralLink").value = referralUrl;
+
+    document.getElementById("regReferral").value =
+      new URLSearchParams(window.location.search).get("ref") || "";
+
+    // ADMIN DASHBOARD
+    if (profile.role === "admin") {
+
+      document.getElementById("adminPanel").classList.remove("hidden");
+
+      document.getElementById("maintenanceStatus").textContent =
+        maintenanceOn ? "MAINTENANCE IS ON" : "WEBSITE IS LIVE";
+
+      document.getElementById("adminAddHeading").classList.remove("hidden");
+      document.getElementById("adminAddDescription").classList.remove("hidden");
+      document.getElementById("adminAddMemberForm").classList.remove("hidden");
+
+      if (typeof window.loadAddMemberPlans === "function") {
+        await window.loadAddMemberPlans();
+      }
+
+      await loadAdminData();
+    }
+
+    // MEMBER DATA
+    await loadMemberData();
+    await loadReferralTeam();
+    await refreshWithdrawalBalance();
+    await loadWithdrawalHistory();
+
+  } catch (error) {
+
+    console.error("Dashboard error:", error);
+
+    message(
+      "dashboardMessage",
+      "Dashboard loading failed: " + error.message,
+      "error"
+    );
+
   }
-
-  await loadMemberData();
-  await loadReferralTeam();
-  await refreshWithdrawalBalance();
-  await loadWithdrawalHistory();
 }
-
+  
 // =================================
 // ADMIN ADD MEMBER PLAN LOADER
 // =================================
