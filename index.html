@@ -2250,6 +2250,8 @@ async function loadDashboard(user) {
     // ADMIN DASHBOARD
     if (profile.role === "admin") {
 
+      await loadAdminDepositRequests();
+
       document.getElementById("adminPanel").classList.remove("hidden");
 
       document.getElementById("maintenanceStatus").textContent =
