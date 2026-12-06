@@ -1466,79 +1466,78 @@ input:focus,select:focus {
 </style>
 
 <script>
+   
 (async function () {
-  const depositDB = window.supabase.createClient(
-    "https://wtkcuyireeeuvckcyjys.supabase.co",
-    "sb_publishable_1TaAxn0Uq3X36v0YE4YltA_y0l5HILt"
-  );
 
   const planSelect = document.getElementById("azPlan");
   const form = document.getElementById("azDepositForm");
   const message = document.getElementById("azDepositMessage");
   const submit = document.getElementById("azSubmit");
 
-  const { data: plans, error } = await depositDB
-    .from("plans")
-    .select("id,name,price")
-    .eq("active", true)
-    .order("price");
+  try {
 
-  if (error) {
+    const result = await window.azdarDB.listRows({
+      databaseId: window.AZDAR_DATABASE_ID,
+      tableId: "6b14f49600264e9a2a6d",
+      queries: [
+        Appwrite.Query.equal("is_active", true),
+        Appwrite.Query.orderAsc("price"),
+        Appwrite.Query.limit(100)
+      ]
+    });
+
+    planSelect.innerHTML =
+      '<option value="">Select Your Plan</option>';
+
+    (result.rows || []).forEach(plan => {
+      const option = document.createElement("option");
+      option.value = plan.$id;
+      option.textContent =
+        plan.name + " - Rs. " + Number(plan.price).toLocaleString("en-PK");
+      option.dataset.price = plan.price;
+      planSelect.appendChild(option);
+    });
+
+  } catch (error) {
     planSelect.innerHTML =
       '<option value="">Could not load plans</option>';
     message.textContent = error.message;
     return;
   }
 
-  planSelect.innerHTML =
-    '<option value="">Select Your Plan</option>';
-
-  (plans || []).forEach(plan => {
-    const option = document.createElement("option");
-    option.value = plan.id;
-    option.textContent =
-      plan.name + " - Rs. " + Number(plan.price).toLocaleString();
-    option.dataset.price = plan.price;
-    planSelect.appendChild(option);
-  });
-
   form.addEventListener("submit", async function (event) {
+
     event.preventDefault();
+
     submit.disabled = true;
     submit.textContent = "Submitting...";
     message.textContent = "";
 
     try {
-      const { data: userData, error: userError } =
-        await depositDB.auth.getUser();
 
-      if (userError || !userData.user) {
-        throw new Error("Please login first.");
-      }
+      const user = await window.azdarAccount.get();
 
       const selected = planSelect.options[planSelect.selectedIndex];
 
-      if (!selected.value) {
+      if (!selected || !selected.value) {
         throw new Error("Please select a plan.");
       }
 
-      const deposit = {
-        user_id: userData.user.id,
-        plan_id: selected.value,
-        amount: Number(selected.dataset.price),
-        payment_method: document.getElementById("azMethod").value,
-        transaction_reference:
-          document.getElementById("azTransaction").value.trim(),
-        proof_url:
-          document.getElementById("azProof").value.trim() || null,
-        status: "pending"
-      };
-
-      const { error: insertError } = await depositDB
-        .from("deposits")
-        .insert(deposit);
-
-      if (insertError) throw insertError;
+      await window.azdarDB.createRow({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f825002b456399f3",
+        rowId: Appwrite.ID.unique(),
+        data: {
+          user_id: user.$id,
+          plan_id: selected.value,
+          amount: Number(selected.dataset.price),
+          payment_method: document.getElementById("azMethod").value,
+          transaction_id: document.getElementById("azTransaction").value.trim(),
+          proof_url: document.getElementById("azProof").value.trim(),
+          status: "pending",
+          created_at: new Date().toISOString()
+        }
+      });
 
       message.style.color = "#00e5a0";
       message.textContent =
@@ -1546,16 +1545,23 @@ input:focus,select:focus {
 
       form.reset();
 
-    } catch (err) {
+    } catch (error) {
+
       message.style.color = "#ff7070";
-      message.textContent = err.message;
+      message.textContent = error.message;
+
     }
 
     submit.disabled = false;
     submit.textContent = "Submit Deposit Request";
+
   });
+
 })();
-</script>
+  
+
+<script>   
+  
 <!-- AZDAR DEPOSIT SYSTEM END -->
 
   
