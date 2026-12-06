@@ -16,6 +16,17 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/appwrite@17.0.0"></script>
+
+  <script>
+window.azdarClient = new Appwrite.Client()
+    .setEndpoint("https://sgp.cloud.appwrite.io/v1")
+    .setProject("6b14f15f0028a4925c64");
+
+window.azdarAccount = new Appwrite.Account(window.azdarClient);
+window.azdarDB = new Appwrite.TablesDB(window.azdarClient);
+
+window.AZDAR_DATABASE_ID = "6b14f1ee000f4a09d6f4";
+  </script>
   
 <style>
 :root {
