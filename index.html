@@ -2791,7 +2791,7 @@ async function loadMemberData() {
       plan?.name || "None";
 
     document.getElementById("memberPlanName").textContent =
-  plan?.name || "None";
+  document.getElementById("activePlan").textContent;
 
     document.getElementById("memberPlanPrice").textContent =
       plan?.price
