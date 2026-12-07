@@ -2349,6 +2349,135 @@ if (addMemberForm) {
   window.loadAddMemberPlans = loadAddMemberPlans;
 }
 
+  
+// =================================
+// AZDAR ADMIN ADD MEMBER HANDLER
+// =================================
+
+if (addMemberForm) {
+  addMemberForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    const name = document.getElementById("newMemberName").value.trim();
+    const email = document.getElementById("newMemberEmail").value.trim();
+    const phone = document.getElementById("newMemberPhone").value.trim();
+    const password = document.getElementById("newMemberPassword").value;
+    const planId = document.getElementById("newMemberPlan").value;
+    const referral = document.getElementById("newMemberReferral").value.trim();
+
+    const result = document.getElementById("adminAddMemberMessage");
+    const button = addMemberForm.querySelector('button[type="submit"]');
+
+    if (!name || !email || !phone || !password || !planId) {
+      result.textContent = "Please fill all required fields and select a plan.";
+      return;
+    }
+
+    if (password.length < 8) {
+      result.textContent = "Password must be at least 8 characters.";
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "CREATING MEMBER...";
+
+    let accountCreated = false;
+
+    try {
+      // Get selected plan
+      const plan = await window.azdarDB.getRow({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f49600264e9a2a6d",
+        rowId: planId
+      });
+
+      if (!plan.is_active) {
+        throw new Error("This plan is not active.");
+      }
+
+      // Create member account (admin session stays logged in)
+      const user = await window.azdarAccount.create({
+        userId: Appwrite.ID.unique(),
+        email: email,
+        password: password,
+        name: name
+      });
+
+      accountCreated = true;
+
+      const now = new Date();
+      const expiry = new Date(now);
+      expiry.setDate(expiry.getDate() + Number(plan.duration_days || 60));
+
+      const referralCode =
+        "AZD" + user.$id.slice(-6).toUpperCase();
+
+      // Create member profile
+      await window.azdarDB.createRow({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f2400001a97259d7",
+        rowId: user.$id,
+        data: {
+          full_name: name,
+          phone: phone,
+          referral_code: referralCode,
+          referred_by: referral.toUpperCase(),
+          role: "member",
+          is_suspended: false,
+          created_at: now.toISOString()
+        },
+        permissions: [
+          Appwrite.Permission.read(Appwrite.Role.user(user.$id)),
+          Appwrite.Permission.update(Appwrite.Role.user(user.$id))
+        ]
+      });
+
+      // Activate selected membership
+      await window.azdarDB.createRow({
+        databaseId: window.AZDAR_DATABASE_ID,
+        tableId: "6b14f760002a1176c8d2",
+        rowId: Appwrite.ID.unique(),
+        data: {
+          user_id: user.$id,
+          plan_id: planId,
+          activated_at: now.toISOString(),
+          expiry_date: expiry.toISOString(),
+          status: "active",
+          withdrawal_cycle_started_at: now.toISOString()
+        },
+        permissions: [
+          Appwrite.Permission.read(Appwrite.Role.user(user.$id))
+        ]
+      });
+
+      result.textContent =
+        "Member account created and selected plan activated successfully!";
+
+      addMemberForm.reset();
+
+      if (typeof window.loadAddMemberPlans === "function") {
+        await window.loadAddMemberPlans();
+      }
+
+      if (typeof loadAdminData === "function") {
+        await loadAdminData();
+      }
+
+    } catch (error) {
+      console.error("Add Member Error:", error);
+
+      result.textContent = accountCreated
+        ? "Account created, but profile or plan setup failed. Do not retry with this Gmail. Error: " + error.message
+        : "Could not create member: " + error.message;
+
+    } finally {
+      button.disabled = false;
+      button.textContent = "CREATE ACCOUNT & ACTIVATE PLAN";
+    }
+  });
+}
+  
+
   // =================================
 // AZDAR reffer  - APPWRITE
 // =================================
