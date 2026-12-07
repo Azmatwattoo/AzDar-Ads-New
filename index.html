@@ -2471,7 +2471,11 @@ if (addMemberForm) {
         : "Could not create member: " + error.message;
 
       result.textContent = errorText;
-      alert(errorText);
+      alert(
+  "Error Code: " + error.code +
+  "\nError Type: " + error.type +
+  "\nMessage: " + error.message
+);
 
     } finally {
       button.disabled = false;
