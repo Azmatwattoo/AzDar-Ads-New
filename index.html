@@ -2463,12 +2463,15 @@ if (addMemberForm) {
         await loadAdminData();
       }
 
-    } catch (error) {
+      } catch (error) {
       console.error("Add Member Error:", error);
 
-      result.textContent = accountCreated
-        ? "Account created, but profile or plan setup failed. Do not retry with this Gmail. Error: " + error.message
+      const errorText = accountCreated
+        ? "Account created, but setup failed: " + error.message
         : "Could not create member: " + error.message;
+
+      result.textContent = errorText;
+      alert(errorText);
 
     } finally {
       button.disabled = false;
