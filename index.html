@@ -2790,6 +2790,9 @@ async function loadMemberData() {
     document.getElementById("activePlan").textContent =
       plan?.name || "None";
 
+    document.getElementById("memberPlanName").textContent =
+  plan?.name || "None";
+
     document.getElementById("memberPlanPrice").textContent =
       plan?.price
         ? "Rs. " + Number(plan.price).toLocaleString("en-PK")
