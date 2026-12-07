@@ -2354,7 +2354,8 @@ if (addMemberForm) {
 
     button.disabled = true;
     button.textContent = "CREATING MEMBER...";
-    result.textContent = "Please wait...";
+    result.className = "message";
+result.textContent = "Creating member. Please wait...";
 
     try {
       const execution = await window.azdarFunctions.createExecution({
