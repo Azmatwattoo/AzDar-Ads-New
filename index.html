@@ -2398,7 +2398,8 @@ result.textContent = "Creating member. Please wait...";
 
     } catch (error) {
       console.error("Add Member Error:", error);
-      result.textContent = "Error: " + error.message;
+      result.className = "message error";
+      result.textContent = "Member creation failed: " + error.message;
     } finally {
       button.disabled = false;
       button.textContent = "CREATE ACCOUNT & ACTIVATE PLAN";
