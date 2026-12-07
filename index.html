@@ -2369,90 +2369,42 @@ if (addMemberForm) {
     const button = addMemberForm.querySelector('button[type="submit"]');
 
     if (!name || !email || !phone || !password || !planId) {
-      result.textContent = "Please fill all required fields and select a plan.";
-      return;
-    }
-
-    if (password.length < 8) {
-      result.textContent = "Password must be at least 8 characters.";
+      result.textContent = "Please fill all required fields.";
       return;
     }
 
     button.disabled = true;
     button.textContent = "CREATING MEMBER...";
-
-    let accountCreated = false;
+    result.textContent = "Please wait...";
 
     try {
-      // Get selected plan
-      const plan = await window.azdarDB.getRow({
-        databaseId: window.AZDAR_DATABASE_ID,
-        tableId: "6b14f49600264e9a2a6d",
-        rowId: planId
+      const execution = await window.azdarFunctions.createExecution({
+        functionId: "6b15140a000ca97b785a",
+        body: JSON.stringify({
+          action: "create_member",
+          name,
+          email,
+          phone,
+          password,
+          plan_id: planId,
+          referral
+        }),
+        async: false,
+        path: "/",
+        method: "POST"
       });
 
-      if (!plan.is_active) {
-        throw new Error("This plan is not active.");
+      const data = JSON.parse(execution.responseBody || "{}");
+
+      if (
+        !execution.responseStatusCode ||
+        execution.responseStatusCode >= 400 ||
+        !data.success
+      ) {
+        throw new Error(data.message || "Member creation failed.");
       }
 
-      // Create member account (admin session stays logged in)
-      const user = await window.azdarAccount.create({
-        userId: crypto.randomUUID(),
-        email: email,
-        password: password,
-        name: name
-      });
-
-      accountCreated = true;
-
-      const now = new Date();
-      const expiry = new Date(now);
-      expiry.setDate(expiry.getDate() + Number(plan.duration_days || 60));
-
-      const referralCode =
-        "AZD" + user.$id.slice(-6).toUpperCase();
-
-      // Create member profile
-      await window.azdarDB.createRow({
-        databaseId: window.AZDAR_DATABASE_ID,
-        tableId: "6b14f2400001a97259d7",
-        rowId: user.$id,
-        data: {
-          full_name: name,
-          phone: phone,
-          referral_code: referralCode,
-          referred_by: referral.toUpperCase(),
-          role: "member",
-          is_suspended: false,
-          created_at: now.toISOString()
-        },
-        permissions: [
-          Appwrite.Permission.read(Appwrite.Role.user(user.$id)),
-          Appwrite.Permission.update(Appwrite.Role.user(user.$id))
-        ]
-      });
-
-      // Activate selected membership
-      await window.azdarDB.createRow({
-        databaseId: window.AZDAR_DATABASE_ID,
-        tableId: "6b14f760002a1176c8d2",
-        rowId: Appwrite.ID.unique(),
-        data: {
-          user_id: user.$id,
-          plan_id: planId,
-          activated_at: now.toISOString(),
-          expiry_date: expiry.toISOString(),
-          status: "active",
-          withdrawal_cycle_started_at: now.toISOString()
-        },
-        permissions: [
-          Appwrite.Permission.read(Appwrite.Role.user(user.$id))
-        ]
-      });
-
-      result.textContent =
-        "Member account created and selected plan activated successfully!";
-
+      result.textContent = data.message;
       addMemberForm.reset();
 
       if (typeof window.loadAddMemberPlans === "function") {
@@ -2463,27 +2415,15 @@ if (addMemberForm) {
         await loadAdminData();
       }
 
-      } catch (error) {
+    } catch (error) {
       console.error("Add Member Error:", error);
-
-      const errorText = accountCreated
-        ? "Account created, but setup failed: " + error.message
-        : "Could not create member: " + error.message;
-
-      result.textContent = errorText;
-      alert(
-  "Error Code: " + error.code +
-  "\nError Type: " + error.type +
-  "\nMessage: " + error.message
-);
-
+      result.textContent = "Error: " + error.message;
     } finally {
       button.disabled = false;
       button.textContent = "CREATE ACCOUNT & ACTIVATE PLAN";
     }
   });
 }
-  
 
   // =================================
 // AZDAR reffer  - APPWRITE
