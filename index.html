@@ -2397,7 +2397,7 @@ if (addMemberForm) {
 
       // Create member account (admin session stays logged in)
       const user = await window.azdarAccount.create({
-        userId: Appwrite.ID.unique(),
+        userId: crypto.randomUUID(),
         email: email,
         password: password,
         name: name
