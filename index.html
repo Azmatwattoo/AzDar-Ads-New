@@ -2347,6 +2347,7 @@ if (addMemberForm) {
     const button = addMemberForm.querySelector('button[type="submit"]');
 
     if (!name || !email || !phone || !password || !planId) {
+      result.className = "message error";
       result.textContent = "Please fill all required fields.";
       return;
     }
