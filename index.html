@@ -2037,7 +2037,7 @@ async function register() {
 
     // Create Appwrite account
     const user = await window.azdarAccount.create({
-      userId: Appwrite.ID.unique(),
+      userId: crypto.randomUUID(),
       email: email,
       password: password,
       name: name
