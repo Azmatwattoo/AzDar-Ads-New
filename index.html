@@ -1910,27 +1910,22 @@ async function loadAdminDepositRequests() {
 // =================================
 
 async function getMaintenanceStatus() {
-
   try {
-
     const result = await window.azdarDB.listRows({
       databaseId: window.AZDAR_DATABASE_ID,
-      tableId: "6b14fbe00039f8bffe40",
+      tableId: "6b16c84a00003f330189",
       queries: [Appwrite.Query.limit(1)]
     });
 
     if (!result.rows || result.rows.length === 0) {
-      console.error("Maintenance settings row not found.");
-      return true;
+      return false;
     }
 
     return result.rows[0].maintenance_enabled === true;
 
   } catch (error) {
-
     console.error("Maintenance check:", error);
-    return true;
-
+    return false;
   }
 }
 
