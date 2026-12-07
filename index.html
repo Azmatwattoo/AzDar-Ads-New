@@ -2384,7 +2384,8 @@ result.textContent = "Creating member. Please wait...";
         throw new Error(data.message || "Member creation failed.");
       }
 
-      result.textContent = data.message;
+      result.className = "message success";
+      result.textContent = data.message || "Member account created successfully!";
       addMemberForm.reset();
 
       if (typeof window.loadAddMemberPlans === "function") {
