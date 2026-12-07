@@ -2760,14 +2760,14 @@ async function loadMemberData() {
       databaseId: window.AZDAR_DATABASE_ID,
       tableId: "6b14f760002a1176c8d2",
       queries: [
-        Appwrite.Query.equal("user_id", currentUser.id),
-        Appwrite.Query.equal("status", "active"),
-        Appwrite.Query.orderDesc("activated_at"),
-        Appwrite.Query.limit(1)
-      ]
+      Appwrite.Query.equal("user_id", currentUser.id),
+      Appwrite.Query.limit(100)
+    ]
     });
 
-    const membership = membershipResult.rows?.[0] || null;
+    const membership = (membershipResult.rows || [])
+  .filter(row => row.status === "active")
+  .sort((a, b) => new Date(b.activated_at) - new Date(a.activated_at))[0] || null;
 
     let plan = null;
 
