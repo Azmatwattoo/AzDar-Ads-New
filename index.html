@@ -1303,26 +1303,14 @@ input:focus,select:focus {
   <h2>Withdrawal Request</h2>
   <p class="muted">Submit your withdrawal request below.</p>
 
-  <div id="withdrawRules" class="withdraw-rules">
-    <p><strong>Available Balance:</strong>
-      <span id="withdrawAvailableBalance">Loading...</span>
-    </p>
+ <div id="withdrawRules" class="withdraw-rules">
+  <p><strong>Available Balance:</strong>
+    <span id="withdrawAvailableBalance">Loading...</span>
+  </p>
 
-    <p><strong>Maximum Withdrawal (50%):</strong>
-      <span id="withdrawMaxAmount">Loading...</span>
-    </p>
+  <p><strong>Withdrawal Limit:</strong> Up to 100% of available balance.</p>
 
-    <p><strong>Withdrawal Hours:</strong> 2:00 PM – 10:00 PM (Pakistan Time)</p>
-
-    <p><strong>Withdrawal Cooldown:</strong>
-      <span id="withdrawCooldown">Checking...</span>
-    </p>
-
-    <p><strong>New Member Waiting:</strong>
-      <span id="withdrawNewMemberTimer">Checking...</span>
-    </p>
-
-    <p id="withdrawAvailabilityMessage" class="message"></p>
+  <p id="withdrawAvailabilityMessage" class="message"></p>
   </div>
 
   <form id="withdrawForm">
@@ -3140,162 +3128,30 @@ function formatAzdarCountdown(milliseconds){
   
 function renderAzdarWithdrawalRules(balance){
 
-  const now = Date.now();
+  azdarWithdrawalRate = 1.00;
 
-    // STARTER PLAN: 100% WITHDRAWAL
-  // STANDARD & PREMIUM: EXISTING 50% / 70% / 80% CYCLE
-
-  if(
-    String(azdarPlanName || "")
-      .trim()
-      .toLowerCase()
-      .startsWith("starter")
-  ){
-
-    azdarWithdrawalRate = 1.00;
-
-  }else{
-
-    let cycleDay = 0;
-
-    if(azdarCycleStartedAt){
-      cycleDay = Math.max(
-        0,
-        Math.floor(
-          (now - new Date(azdarCycleStartedAt).getTime())
-          / (24*60*60*1000)
-        )
-      );
-    }
-
-    const cycleBlock = Math.floor(cycleDay / 2) % 3;
-
-    azdarWithdrawalRate =
-      cycleBlock === 0 ? 0.50 :
-      cycleBlock === 1 ? 0.70 :
-      0.80;
-  }
-
-  const maxAmount = Math.max(
-    0,
-    balance * azdarWithdrawalRate
-  );
-
-  const pakistanTime = getAzdarPakistanTime();
-
-  const isWithdrawalTime =
-    pakistanTime.hour >= 14 &&
-    pakistanTime.hour < 22;
-
-  // NEW MEMBER WAIT: 24 HOURS FROM PLAN ACTIVATION
-  let registrationWait = 0;
-
-  if(azdarMembershipActivatedAt){
-    registrationWait = Math.max(
-      0,
-      new Date(azdarMembershipActivatedAt).getTime()
-      + 24*60*60*1000 - now
-    );
-  }else{
-    registrationWait = 24*60*60*1000;
-  }
-
-  // 24-HOUR WITHDRAWAL COOLDOWN
-  let cooldownWait = 0;
-
-  if(azdarLastWithdrawalAt){
-    cooldownWait = Math.max(
-      0,
-      new Date(azdarLastWithdrawalAt).getTime()
-      + 24*60*60*1000 - now
-    );
-  }
-
-  const pending =
-    azdarLastWithdrawalStatus === "pending";
-
-  const available =
-    registrationWait <= 0 &&
-    cooldownWait <= 0 &&
-    !pending &&
-    isWithdrawalTime &&
-    maxAmount > 0 &&
-    !!azdarMembershipActivatedAt;
+  const maxAmount = Math.max(0, Number(balance) || 0);
 
   document.getElementById("withdrawAvailableBalance").textContent =
-    "Rs. " + balance.toLocaleString("en-PK");
-
-  document.getElementById("withdrawMaxAmount").textContent =
     "Rs. " + maxAmount.toLocaleString("en-PK");
 
-  document.getElementById("withdrawNewMemberTimer").textContent =
-    registrationWait > 0
-      ? formatAzdarCountdown(registrationWait)
-      : "Completed";
-
-  document.getElementById("withdrawCooldown").textContent =
-    pending
-      ? "Previous withdrawal is pending"
-      : cooldownWait > 0
-        ? formatAzdarCountdown(cooldownWait)
-        : "Completed";
-
-  const amountInput =
-    document.getElementById("withdrawAmount");
-
-  amountInput.max = maxAmount.toFixed(2);
-
+  const amountInput = document.getElementById("withdrawAmount");
   const form = document.getElementById("withdrawForm");
   const button = document.getElementById("withdrawSubmit");
   const status = document.getElementById("withdrawAvailabilityMessage");
 
-  if(!azdarMembershipActivatedAt){
+  amountInput.max = maxAmount.toFixed(2);
 
-    status.textContent =
-      "No active membership found.";
+  const available = maxAmount > 0;
 
-  }else if(registrationWait > 0){
-
-    status.textContent =
-      "Your plan must be active for 24 hours before withdrawal.";
-
-  }else if(pending){
-
-    status.textContent =
-      "Your previous withdrawal is still pending.";
-
-  }else if(cooldownWait > 0){
-
-    status.textContent =
-      "Please wait 24 hours between withdrawal requests.";
-
-  }else if(!isWithdrawalTime){
-
-    status.textContent =
-      "Withdrawal requests are open only from 2 PM to 10 PM Pakistan time.";
-
-  }else if(maxAmount <= 0){
-
-    status.textContent =
-      "You do not have sufficient available balance.";
-
-  }else{
-
-    status.textContent =
-      "Withdrawal available. Maximum: " +
-      (azdarWithdrawalRate * 100) +
-      "% of your available balance.";
-
-  }
+  status.textContent = available
+    ? "Withdrawal available anytime. You can request up to 100% of your available balance."
+    : "Insufficient available balance.";
 
   button.disabled = !available;
   amountInput.disabled = !available;
 
-  if(!available){
-    form.dataset.withdrawalBlocked = "true";
-  }else{
-    form.dataset.withdrawalBlocked = "false";
-  }
+  form.dataset.withdrawalBlocked = available ? "false" : "true";
 }
   
 // REFRESH WITHDRAWAL BALANCE
