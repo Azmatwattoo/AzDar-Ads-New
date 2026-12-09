@@ -2513,17 +2513,17 @@ async function loadReferralTeam() {
     console.error("Referral team error:", error);
     list.textContent = "Team loading error: " + error.message;
   }
-}
-
+} 
+  
 // =================================
-// AZDAR DAILY VIDEO LOADER - APPWRITE
+// AZDAR DAILY VIDEO - 24 HOUR CYCLE
 // =================================
 
 async function loadDailyVideo() {
   const box = document.getElementById("azdarVideoList");
   if (!box) return;
 
-  box.textContent = "Loading video...";
+  box.textContent = "Loading daily video...";
 
   try {
     const result = await window.azdarDB.listRows({
@@ -2563,11 +2563,12 @@ async function loadDailyVideo() {
 
     const info = document.createElement("p");
     info.className = "muted";
-    info.textContent =
-      "Play video for at least " +
-      task.minimum_watch_seconds +
-      " seconds to claim your daily reward.";
     box.appendChild(info);
+
+    const countdown = document.createElement("p");
+    countdown.style.fontWeight = "bold";
+    countdown.style.color = "#00e5ff";
+    box.appendChild(countdown);
 
     async function callRewardFunction(action, data = {}) {
       const execution = await window.azdarFunctions.createExecution({
@@ -2580,8 +2581,16 @@ async function loadDailyVideo() {
 
       const response = JSON.parse(execution.responseBody || "{}");
 
-      if (execution.responseStatusCode >= 400 || response.success === false) {
-        throw new Error(response.error || response.message || "Reward request failed.");
+      if (
+        execution.responseStatusCode >= 400 ||
+        response.success === false ||
+        response.ok === false
+      ) {
+        const err = new Error(
+          response.message || response.error || "Reward request failed."
+        );
+        err.data = response;
+        throw err;
       }
 
       return response;
@@ -2594,9 +2603,81 @@ async function loadDailyVideo() {
     let claimed = false;
     let watchedSeconds = 0;
     let lastMediaTime = null;
+    let countdownTimer = null;
+
+    function showCountdown(remainingMs) {
+      if (countdownTimer) clearInterval(countdownTimer);
+
+      video.pause();
+      video.controls = false;
+      countdown.style.display = "block";
+
+      const unlockAt = Date.now() + Math.max(0, remainingMs);
+
+      function update() {
+        const left = Math.max(0, unlockAt - Date.now());
+
+        if (left <= 0) {
+          clearInterval(countdownTimer);
+          countdownTimer = null;
+          countdown.textContent = "Checking video availability...";
+
+          checkDailyStatus();
+          return;
+        }
+
+        const hours = Math.floor(left / 3600000);
+        const minutes = Math.floor((left % 3600000) / 60000);
+        const seconds = Math.floor((left % 60000) / 1000);
+
+        countdown.textContent =
+          "Next video available in: " +
+          String(hours).padStart(2, "0") + ":" +
+          String(minutes).padStart(2, "0") + ":" +
+          String(seconds).padStart(2, "0");
+
+        info.textContent = "Your next daily reward is locked for 24 hours.";
+      }
+
+      update();
+      countdownTimer = setInterval(update, 1000);
+    }
+
+    async function checkDailyStatus() {
+      try {
+        const status = await callRewardFunction("status");
+
+        if (!status.hasActivePlan) {
+          video.pause();
+          video.controls = false;
+          countdown.textContent = "";
+          info.textContent = "No active membership plan found.";
+          return;
+        }
+
+        if (!status.allowed) {
+          showCountdown(Number(status.remainingMs || 0));
+          return;
+        }
+
+        if (countdownTimer) clearInterval(countdownTimer);
+        countdownTimer = null;
+
+        countdown.textContent = "";
+        video.controls = true;
+        info.textContent =
+          "Your daily video is available. Watch for at least " +
+          (Number(task.minimum_watch_seconds) || 15) +
+          " seconds to earn your reward.";
+
+      } catch (error) {
+        video.controls = false;
+        info.textContent = "Could not check daily reward: " + error.message;
+      }
+    }
 
     video.addEventListener("play", async () => {
-      if (sessionReady || starting || claimed) return;
+      if (sessionReady || starting || claimed || countdownTimer) return;
 
       starting = true;
       info.textContent = "Starting your watch session...";
@@ -2607,12 +2688,24 @@ async function loadDailyVideo() {
         });
 
         viewId = data.viewId;
+
+        if (!viewId) {
+          throw new Error("Watch session ID was not returned.");
+        }
+
         sessionReady = true;
         lastMediaTime = video.currentTime;
         info.textContent = "Video playing. Keep watching...";
+
       } catch (error) {
-        info.textContent = "Could not start: " + error.message;
         video.pause();
+
+        if (error.data && error.data.code === "REWARD_COOLDOWN") {
+          showCountdown(Number(error.data.remainingMs || 0));
+        } else {
+          info.textContent = "Could not start: " + error.message;
+          await checkDailyStatus();
+        }
       } finally {
         starting = false;
       }
@@ -2652,27 +2745,37 @@ async function loadDailyVideo() {
       }
 
       claiming = true;
-      info.textContent = "Verifying watch and crediting reward...";
+      info.textContent = "Verifying video and adding reward...";
 
       try {
         const data = await callRewardFunction("claim", {
           viewId: viewId
         });
 
-        if (data.success) {
-          claimed = true;
-          info.textContent =
-            "Congratulations! Rs. " +
-            data.reward +
-            " credited to your wallet. Refresh your dashboard to update the balance.";
-          video.pause();
-        } else {
+        if (!data.success) {
           throw new Error("Reward verification failed.");
         }
+
+        claimed = true;
+        sessionReady = false;
+        video.pause();
+
+        info.textContent =
+          "Congratulations! Rs. " + data.reward +
+          " credited to your wallet.";
+
+        showCountdown(
+          Number(data.cooldownMs || 86400000)
+        );
+
       } catch (error) {
-        info.textContent = "Reward error: " + error.message;
+        if (error.data && error.data.code === "REWARD_COOLDOWN") {
+          showCountdown(Number(error.data.remainingMs || 0));
+        } else {
+          info.textContent = "Reward error: " + error.message;
+        }
       } finally {
-        if (!claimed) claiming = false;
+        claiming = false;
       }
     });
 
@@ -2685,13 +2788,17 @@ async function loadDailyVideo() {
     });
 
     video.addEventListener("error", () => {
-      info.textContent = "Video could not play. Please contact admin.";
+      info.textContent =
+        "Video could not play. Please contact admin.";
     });
+
+    await checkDailyStatus();
 
   } catch (error) {
     box.textContent = "Video load error: " + error.message;
   }
 }
+
 
 // =================================
 // MEMBER DATA - APPWRITE
