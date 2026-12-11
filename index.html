@@ -3111,6 +3111,7 @@ let azdarLastWithdrawalStatus = null;
 let azdarRulesInterval = null;
 
 // SECURE BACKEND FUNCTION CALL WITH USER JWT
+  
 async function callAzdarWithdrawalBackend(payload) {
   if (!currentUser) {
     throw new Error("Please login first.");
@@ -3124,8 +3125,7 @@ async function callAzdarWithdrawalBackend(payload) {
 
   const functionClient = new Appwrite.Client()
     .setEndpoint("https://sgp.cloud.appwrite.io/v1")
-    .setProject("6b14f15f0028a4925c64")
-    .setJWT(jwtResult.jwt);
+    .setProject("6b14f15f0028a4925c64");
 
   const functions = new Appwrite.Functions(functionClient);
 
@@ -3134,7 +3134,10 @@ async function callAzdarWithdrawalBackend(payload) {
     body: JSON.stringify(payload),
     async: false,
     path: "/",
-    method: "POST"
+    method: "POST",
+    headers: {
+      "x-appwrite-user-jwt": jwtResult.jwt
+    }
   });
 
   let data = {};
@@ -3142,7 +3145,7 @@ async function callAzdarWithdrawalBackend(payload) {
   try {
     data = JSON.parse(execution.responseBody || "{}");
   } catch {
-    throw new Error("Invalid response received from withdrawal backend.");
+    throw new Error("Invalid response from withdrawal backend.");
   }
 
   if (
@@ -3155,7 +3158,7 @@ async function callAzdarWithdrawalBackend(payload) {
 
   return data;
 }
-
+  
 // VERIFIED AVAILABLE BALANCE
 async function getWithdrawalBalance() {
   const data = await callAzdarWithdrawalBackend({
