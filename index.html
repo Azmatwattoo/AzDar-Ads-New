@@ -3125,7 +3125,8 @@ async function callAzdarWithdrawalBackend(payload) {
 
   const functionClient = new Appwrite.Client()
     .setEndpoint("https://sgp.cloud.appwrite.io/v1")
-    .setProject("6b14f15f0028a4925c64");
+    .setProject("6b14f15f0028a4925c64")
+    .setJWT(jwtResult.jwt);
 
   const functions = new Appwrite.Functions(functionClient);
 
@@ -3134,10 +3135,7 @@ async function callAzdarWithdrawalBackend(payload) {
     body: JSON.stringify(payload),
     async: false,
     path: "/",
-    method: "POST",
-    headers: {
-      "x-appwrite-user-jwt": jwtResult.jwt
-    }
+    method: "POST"
   });
 
   let data = {};
