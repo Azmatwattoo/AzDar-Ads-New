@@ -3112,38 +3112,33 @@ let azdarRulesInterval = null;
 
 // SECURE BACKEND FUNCTION CALL WITH USER JWT
   
+
 async function callAzdarWithdrawalBackend(payload) {
-  if (!currentUser) {
-    throw new Error("Please login first.");
-  }
+  if (!currentUser) throw new Error("Please login first.");
 
   const jwtResult = await window.azdarAccount.createJWT();
-
-  if (!jwtResult || !jwtResult.jwt) {
-    throw new Error("Could not verify login session. Please login again.");
+  if (!jwtResult?.jwt) {
+    throw new Error("Please login again.");
   }
 
-  const functionClient = new Appwrite.Client()
-    .setEndpoint("https://sgp.cloud.appwrite.io/v1")
-    .setProject("6b14f15f0028a4925c64")
-    .setJWT(jwtResult.jwt);
-
-  const functions = new Appwrite.Functions(functionClient);
+  const functions = new Appwrite.Functions(window.azdarClient);
 
   const execution = await functions.createExecution({
     functionId: "6b15140a000ca97b785a",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...payload,
+      user_jwt: jwtResult.jwt
+    }),
     async: false,
     path: "/",
     method: "POST"
   });
 
   let data = {};
-
   try {
     data = JSON.parse(execution.responseBody || "{}");
   } catch {
-    throw new Error("Invalid response from withdrawal backend.");
+    throw new Error("Invalid backend response.");
   }
 
   if (
