@@ -3098,202 +3098,144 @@ function copyReferral() {
     .catch(()=>alert("Please copy referral link manually."));
 }
 
-  
 // =================================
-// AZDAR WITHDRAWAL SYSTEM - UPDATED
+// AZDAR WITHDRAWAL SYSTEM - SECURE BACKEND
 // =================================
 
 let azdarMembershipActivatedAt = null;
 let azdarCycleStartedAt = null;
 let azdarPlanName = "";
-let azdarWithdrawalRate = 0.50;
+let azdarWithdrawalRate = 1.00;
 let azdarLastWithdrawalAt = null;
 let azdarLastWithdrawalStatus = null;
 let azdarRulesInterval = null;
 
-// VERIFIED AVAILABLE BALANCE
-async function getWithdrawalBalance() {
-  const result = await window.azdarDB.listRows({
-    databaseId: window.AZDAR_DATABASE_ID,
-    tableId: "6b14f92d0009c8456733",
-    queries: [
-      Appwrite.Query.equal("user_id", currentUser.id),
-      Appwrite.Query.limit(5000)
-    ]
+// SECURE BACKEND FUNCTION CALL WITH USER JWT
+async function callAzdarWithdrawalBackend(payload) {
+  if (!currentUser) {
+    throw new Error("Please login first.");
+  }
+
+  const jwtResult = await window.azdarAccount.createJWT();
+
+  if (!jwtResult || !jwtResult.jwt) {
+    throw new Error("Could not verify login session. Please login again.");
+  }
+
+  const functionClient = new Appwrite.Client()
+    .setEndpoint("https://sgp.cloud.appwrite.io/v1")
+    .setProject("6b14f15f0028a4925c64")
+    .setJWT(jwtResult.jwt);
+
+  const functions = new Appwrite.Functions(functionClient);
+
+  const execution = await functions.createExecution({
+    functionId: "6b15140a000ca97b785a",
+    body: JSON.stringify(payload),
+    async: false,
+    path: "/",
+    method: "POST"
   });
 
-  return (result.rows || []).reduce((total, item) => {
-    const amount = Number(item.amount || 0);
+  let data = {};
 
-    if ([
-      "ad_reward",
-      "ad_earning",
-      "referral_reward",
-      "adjustment"
-    ].includes(item.entry_type)) {
-      return total + amount;
-    }
+  try {
+    data = JSON.parse(execution.responseBody || "{}");
+  } catch {
+    throw new Error("Invalid response received from withdrawal backend.");
+  }
 
-    if (item.entry_type === "withdrawal") {
-      return total - amount;
-    }
+  if (
+    !execution.responseStatusCode ||
+    execution.responseStatusCode >= 400 ||
+    !data.success
+  ) {
+    throw new Error(data.message || "Withdrawal operation failed.");
+  }
 
-    return total;
-  }, 0);
+  return data;
 }
 
-// LOAD MEMBER WITHDRAWAL RESTRICTIONS
+// VERIFIED AVAILABLE BALANCE
+async function getWithdrawalBalance() {
+  const data = await callAzdarWithdrawalBackend({
+    action: "withdrawal_balance"
+  });
 
+  return Math.max(0, Number(data.balance || 0));
+}
+
+// LOAD MEMBER WITHDRAWAL RULES
 async function loadAzdarWithdrawalRules() {
   if (!currentUser) return;
 
-  const membershipResult = await window.azdarDB.listRows({
-    databaseId: window.AZDAR_DATABASE_ID,
-    tableId: "6b14f760002a1176c8d2",
-    queries: [
-      Appwrite.Query.equal("user_id", currentUser.id),
-      Appwrite.Query.equal("status", "active"),
-      Appwrite.Query.orderDesc("activated_at"),
-      Appwrite.Query.limit(1)
-    ]
+  const data = await callAzdarWithdrawalBackend({
+    action: "withdrawal_rules"
   });
 
-  const membership = membershipResult.rows?.[0] || null;
-
-  azdarMembershipActivatedAt = membership?.activated_at || null;
-
-  azdarCycleStartedAt = membership
-    ? membership.withdrawal_cycle_started_at || membership.activated_at
-    : null;
-
-  azdarPlanName = "";
-
-  if (membership?.plan_id) {
-    const plan = await window.azdarDB.getRow({
-      databaseId: window.AZDAR_DATABASE_ID,
-      tableId: "6b14f49600264e9a2a6d",
-      rowId: membership.plan_id
-    });
-
-    azdarPlanName = plan.name || "";
-  }
-
-  const withdrawalResult = await window.azdarDB.listRows({
-    databaseId: window.AZDAR_DATABASE_ID,
-    tableId: "6b14f8bd00270ee9ab46",
-    queries: [
-      Appwrite.Query.equal("user_id", currentUser.id),
-      Appwrite.Query.orderDesc("created_at"),
-      Appwrite.Query.limit(1)
-    ]
-  });
-
-  const lastWithdrawal = withdrawalResult.rows?.[0] || null;
-
-  azdarLastWithdrawalAt = lastWithdrawal?.created_at || null;
-  azdarLastWithdrawalStatus = lastWithdrawal?.status || null;
-}
-
-function getAzdarPakistanTime(){
-
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Karachi",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(new Date());
-
-  const hour = Number(
-    parts.find(part => part.type === "hour").value
-  );
-
-  const minute = Number(
-    parts.find(part => part.type === "minute").value
-  );
-
-  return {hour, minute};
-}
-
-  
-function formatAzdarCountdown(milliseconds){
-
-  const totalSeconds = Math.max(
-    0,
-    Math.ceil(milliseconds / 1000)
-  );
-
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  return (
-    String(hours).padStart(2,"0") + ":" +
-    String(minutes).padStart(2,"0") + ":" +
-    String(seconds).padStart(2,"0")
-  );
-}
-  
-function renderAzdarWithdrawalRules(balance){
-
+  azdarMembershipActivatedAt = data.membership_activated_at || null;
+  azdarCycleStartedAt = data.withdrawal_cycle_started_at || null;
+  azdarPlanName = data.plan_name || "";
   azdarWithdrawalRate = 1.00;
+}
 
+// RENDER WITHDRAWAL RULES
+function renderAzdarWithdrawalRules(balance) {
   const maxAmount = Math.max(0, Number(balance) || 0);
 
-  document.getElementById("withdrawAvailableBalance").textContent =
-    "Rs. " + maxAmount.toLocaleString("en-PK");
-
+  const balanceElement = document.getElementById("withdrawAvailableBalance");
   const amountInput = document.getElementById("withdrawAmount");
   const form = document.getElementById("withdrawForm");
   const button = document.getElementById("withdrawSubmit");
   const status = document.getElementById("withdrawAvailabilityMessage");
 
-  amountInput.max = maxAmount.toFixed(2);
+  if (balanceElement) {
+    balanceElement.textContent =
+      "Rs. " + maxAmount.toLocaleString("en-PK");
+  }
 
-  const available = maxAmount > 0;
+  if (amountInput) {
+    amountInput.max = Math.floor(maxAmount).toString();
+    amountInput.disabled = maxAmount < 1;
+  }
 
-  status.textContent = available
-    ? "Withdrawal available anytime. You can request up to 100% of your available balance."
-    : "Insufficient available balance.";
+  if (status) {
+    status.textContent = maxAmount >= 1
+      ? "Withdrawal available. You can request up to 100% of your available balance."
+      : "Insufficient available balance.";
+  }
 
-  button.disabled = !available;
-  amountInput.disabled = !available;
+  if (button) {
+    button.disabled = maxAmount < 1;
+  }
 
-  form.dataset.withdrawalBlocked = available ? "false" : "true";
+  if (form) {
+    form.dataset.withdrawalBlocked = maxAmount >= 1 ? "false" : "true";
+  }
 }
-  
+
 // REFRESH WITHDRAWAL BALANCE
+async function refreshWithdrawalBalance() {
+  if (!currentUser) return;
 
-async function refreshWithdrawalBalance(){
-
-  if(!currentUser) return;
-
-  try{
-
+  try {
     const balance = await getWithdrawalBalance();
 
-    document.getElementById("withdrawAvailableBalance").textContent =
-      "Rs. " + balance.toLocaleString("en-PK");
+    const balanceElement = document.getElementById("balance");
 
-    document.getElementById("balance").textContent =
-      "Rs. " + balance.toLocaleString("en-PK");
-
-    await loadAzdarWithdrawalRules();
-
-    renderAzdarWithdrawalRules(balance);
-
-    if(azdarRulesInterval){
-      clearInterval(azdarRulesInterval);
+    if (balanceElement) {
+      balanceElement.textContent =
+        "Rs. " + balance.toLocaleString("en-PK");
     }
 
-    azdarRulesInterval = setInterval(()=>{
-      renderAzdarWithdrawalRules(balance);
-    },1000);
+    await loadAzdarWithdrawalRules();
+    renderAzdarWithdrawalRules(balance);
 
-  }catch(error){
+  } catch (error) {
+    console.error("Withdrawal balance error:", error);
 
-    console.error("Withdrawal refresh error:",error);
-
-    document.getElementById("withdrawSubmit").disabled = true;
+    const button = document.getElementById("withdrawSubmit");
+    if (button) button.disabled = true;
 
     message(
       "withdrawAvailabilityMessage",
@@ -3305,8 +3247,7 @@ async function refreshWithdrawalBalance(){
 
 // MEMBER WITHDRAWAL REQUEST
 document.getElementById("withdrawForm")
-.addEventListener("submit",async function(e){
-
+.addEventListener("submit", async function(e) {
   e.preventDefault();
 
   const amount = Number(
@@ -3324,62 +3265,53 @@ document.getElementById("withdrawForm")
 
   const button = document.getElementById("withdrawSubmit");
 
-  if(!currentUser){
-    message("withdrawMessage","Please login first.","error");
+  if (!currentUser) {
+    message("withdrawMessage", "Please login first.", "error");
     return;
   }
 
-  if(!amount || amount <= 0 || !method || !title || !number){
-    message("withdrawMessage","Please enter all details correctly.","error");
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    !method ||
+    !title ||
+    !number
+  ) {
+    message(
+      "withdrawMessage",
+      "Please enter a valid whole amount and all account details.",
+      "error"
+    );
     return;
   }
 
-  if(document.getElementById("withdrawForm").dataset.withdrawalBlocked === "true"){
-    message("withdrawMessage","Withdrawal is currently unavailable.","error");
+  if (
+    document.getElementById("withdrawForm")
+      .dataset.withdrawalBlocked === "true"
+  ) {
+    message(
+      "withdrawMessage",
+      "Withdrawal is currently unavailable.",
+      "error"
+    );
     return;
-  }
-
-  const balance = await getWithdrawalBalance();
-
-  if(amount > balance * azdarWithdrawalRate){
-  message(
-    "withdrawMessage",
-    "Maximum withdrawal is " +
-    (azdarWithdrawalRate * 100) +
-    "% of your available balance.",
-    "error"
-  );
-  return;
   }
 
   button.disabled = true;
   button.textContent = "SUBMITTING...";
 
-  try{
-
-    const execution = await window.azdarFunctions.createExecution({
-  functionId: "6b15140a000ca97b785a",
-  body: JSON.stringify({
-    action: "withdrawal_request",
-    amount: amount,
-    payment_method: method,
-    account_title: title,
-    account_number: number
-  }),
-  async: false,
-  path: "/",
-  method: "POST"
-});
-
-const data = JSON.parse(execution.responseBody || "{}");
-
-if (!execution.responseStatusCode || execution.responseStatusCode >= 400 || !data.success) {
-  throw new Error(data.message || "Withdrawal request failed.");
-}
+  try {
+    const data = await callAzdarWithdrawalBackend({
+      action: "withdrawal_request",
+      amount: amount,
+      payment_method: method,
+      account_title: title,
+      account_number: number
+    });
 
     message(
       "withdrawMessage",
-      "Withdrawal request submitted successfully. Admin approval is pending.",
+      data.message || "Withdrawal request submitted successfully.",
       "success"
     );
 
@@ -3387,224 +3319,198 @@ if (!execution.responseStatusCode || execution.responseStatusCode >= 400 || !dat
 
     await refreshWithdrawalBalance();
     await loadWithdrawalHistory();
-    await loadAdminData();
 
-  }catch(error){
+  } catch (error) {
+    console.error("Withdrawal request error:", error);
 
-    message("withdrawMessage",error.message,"error");
+    message(
+      "withdrawMessage",
+      error.message,
+      "error"
+    );
 
-  }finally{
-
+  } finally {
     button.textContent = "SUBMIT WITHDRAWAL";
-
     await refreshWithdrawalBalance();
-
   }
-
 });
 
 // MEMBER WITHDRAWAL HISTORY
-
-async function loadWithdrawalHistory(){
-
+async function loadWithdrawalHistory() {
   const list = document.getElementById("withdrawHistory");
 
-  if(!currentUser || !list) return;
+  if (!currentUser || !list) return;
 
   list.textContent = "Loading...";
 
-  try{
-
-    const result = await window.azdarDB.listRows({
-      databaseId: window.AZDAR_DATABASE_ID,
-      tableId: "6b14f8bd00270ee9ab46",
-      queries: [
-        Appwrite.Query.equal("user_id", currentUser.id),
-        Appwrite.Query.orderDesc("created_at"),
-        Appwrite.Query.limit(100)
-      ]
+  try {
+    const result = await callAzdarWithdrawalBackend({
+      action: "withdrawal_history"
     });
 
     const data = result.rows || [];
 
     list.replaceChildren();
 
-    if(!data.length){
+    if (!data.length) {
       list.textContent = "No withdrawal requests yet.";
       return;
     }
 
-    data.forEach(item=>{
-
+    data.forEach(item => {
       const card = document.createElement("div");
       card.className = "withdraw-record";
 
       const details = [
-        "Amount: Rs. " + Number(item.amount || 0).toLocaleString("en-PK"),
+        "Amount: Rs. " +
+          Number(item.amount || 0).toLocaleString("en-PK"),
+
         "Method: " + (item.payment_method || "Not available"),
+
         "Account Title: " + (item.account_title || "Not available"),
+
         "Account Number: " + (item.account_number || "Not available"),
-        "Date: " + new Date(item.created_at).toLocaleString(),
-        "Status: " + String(item.status || "pending").toUpperCase()
+
+        "Date: " + (
+          item.created_at
+            ? new Date(item.created_at).toLocaleString()
+            : "Not available"
+        ),
+
+        "Status: " +
+          String(item.status || "pending").toUpperCase()
       ];
 
-      details.forEach(value=>{
+      details.forEach(value => {
         const p = document.createElement("p");
         p.textContent = value;
         card.appendChild(p);
       });
 
-      if(item.admin_note){
+      if (item.admin_note) {
         const note = document.createElement("p");
         note.textContent = "Admin Note: " + item.admin_note;
         card.appendChild(note);
       }
 
       list.appendChild(card);
-
     });
 
-  }catch(error){
-
+  } catch (error) {
     console.error("Withdrawal history error:", error);
     list.textContent = "Error: " + error.message;
-
   }
-
 }
-  
 
 // ADMIN WITHDRAWAL MANAGEMENT
-
-async function loadAdminWithdrawals(){
-
+async function loadAdminWithdrawals() {
   const list = document.getElementById("adminWithdrawalList");
 
-  if(!currentProfile || currentProfile.role !== "admin" || !list) return;
+  if (!currentProfile || currentProfile.role !== "admin" || !list) {
+    return;
+  }
 
   list.textContent = "Loading requests...";
 
-  try{
-
-    const result = await window.azdarDB.listRows({
-      databaseId: window.AZDAR_DATABASE_ID,
-      tableId: "6b14f8bd00270ee9ab46",
-      queries: [
-        Appwrite.Query.equal("status", ["pending", "processing"]),
-        Appwrite.Query.orderAsc("created_at"),
-        Appwrite.Query.limit(100)
-      ]
+  try {
+    const result = await callAzdarWithdrawalBackend({
+      action: "admin_withdrawals_list"
     });
 
     const data = result.rows || [];
 
     list.replaceChildren();
 
-    if(!data.length){
+    if (!data.length) {
       list.textContent = "No pending withdrawal requests.";
       return;
     }
 
-    for(const item of data){
-
-      let memberName = "Unknown";
-      let memberPhone = "Not available";
-
-      try{
-        const member = await window.azdarDB.getRow({
-          databaseId: window.AZDAR_DATABASE_ID,
-          tableId: "6b14f2400001a97259d7",
-          rowId: item.user_id
-        });
-
-        memberName = member.full_name || "Unknown";
-        memberPhone = member.phone || "Not available";
-
-      }catch(memberError){
-        console.error("Member details error:", memberError);
-      }
-
+    data.forEach(item => {
       const card = document.createElement("div");
       card.className = "withdraw-record";
 
       const details = [
-        "Member: " + memberName,
-        "Phone: " + memberPhone,
-        "Amount: Rs. " + Number(item.amount || 0).toLocaleString("en-PK"),
+        "Member: " + (item.member_name || "Unknown"),
+
+        "Phone: " + (item.member_phone || "Not available"),
+
+        "Amount: Rs. " +
+          Number(item.amount || 0).toLocaleString("en-PK"),
+
         "Method: " + (item.payment_method || "Not available"),
+
         "Account Title: " + (item.account_title || "Not available"),
+
         "Account Number: " + (item.account_number || "Not available"),
+
         "Status: " + String(item.status || "").toUpperCase(),
-        "Date: " + new Date(item.created_at).toLocaleString()
+
+        "Date: " + (
+          item.created_at
+            ? new Date(item.created_at).toLocaleString()
+            : "Not available"
+        )
       ];
 
-      details.forEach(value=>{
+      details.forEach(value => {
         const p = document.createElement("p");
         p.textContent = value;
         card.appendChild(p);
       });
 
-      async function updateWithdrawal(status){
-
-        if(!confirm("Change withdrawal status to " + status + "?")) return;
-
-        const note = status === "paid"
-          ? "Payment sent by admin"
-          : status === "rejected"
-          ? "Withdrawal rejected"
-          : "Withdrawal is being processed";
-
-        try{
-
-          await window.azdarDB.updateRow({
-            databaseId: window.AZDAR_DATABASE_ID,
-            tableId: "6b14f8bd00270ee9ab46",
-            rowId: item.$id,
-            data: {
-              status: status,
-              admin_note: note
-            }
-          });
-
-          alert("Withdrawal updated: " + status);
-          await loadAdminWithdrawals();
-          await loadAdminData();
-
-        }catch(error){
-          alert("Error: " + error.message);
+      async function updateWithdrawal(status) {
+        if (!item.withdrawal_id) {
+          alert("Withdrawal ID is missing.");
+          return;
         }
 
+        const confirmation = status === "paid"
+          ? "Confirm that payment has been sent to this member?"
+          : "Are you sure you want to reject this withdrawal?";
+
+        if (!confirm(confirmation)) return;
+
+        const buttons = actions.querySelectorAll("button");
+        buttons.forEach(btn => btn.disabled = true);
+
+        try {
+          const result = await callAzdarWithdrawalBackend({
+            action: "admin_withdrawal_update",
+            withdrawal_id: item.withdrawal_id,
+            status: status
+          });
+
+          alert(result.message || "Withdrawal updated successfully.");
+
+          await loadAdminWithdrawals();
+
+        } catch (error) {
+          alert("Error: " + error.message);
+          buttons.forEach(btn => btn.disabled = false);
+        }
       }
 
       const actions = document.createElement("div");
 
-      if(item.status === "pending"){
-        const processing = document.createElement("button");
-        processing.textContent = "Processing";
-        processing.onclick = ()=>updateWithdrawal("processing");
-        actions.appendChild(processing);
-      }
-
       const paid = document.createElement("button");
       paid.textContent = "Mark Paid";
-      paid.onclick = ()=>updateWithdrawal("paid");
+      paid.onclick = () => updateWithdrawal("paid");
 
       const reject = document.createElement("button");
       reject.textContent = "Reject";
-      reject.onclick = ()=>updateWithdrawal("rejected");
+      reject.onclick = () => updateWithdrawal("rejected");
 
       actions.append(paid, reject);
       card.appendChild(actions);
       list.appendChild(card);
+    });
 
-    }
-
-  }catch(error){
+  } catch (error) {
     console.error("Admin withdrawal error:", error);
     list.textContent = "Error: " + error.message;
   }
-
- }
+}
   
 // =================================
 // LOGOUT - APPWRITE
